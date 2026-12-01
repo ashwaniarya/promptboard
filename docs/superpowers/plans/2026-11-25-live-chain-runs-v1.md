@@ -1,6 +1,6 @@
 # Live Chain Runs v1 Implementation Plan
 
-📦 19 PRs across 7 phases (Kit 11, CLI 1, App 7)
+📦 21 PRs across 7 phases (Kit 12, CLI 1, App 8)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -37,7 +37,7 @@
 - Branch: stack every PR on `feature/live-runs`. **Merge commits only, never squash a stack.**
 - Baseline: `swift test` = **289 tests passing** (measured 2026-11-25 in this worktree). Every PR ends green. Check counts against the real total, never a typed number.
 - Test command (filtered): `swift test 2>&1 | grep -E 'FAIL|ERROR|passed|failed' | tail -n 80`. Build check for App and CLI PRs: `swift build 2>&1 | tail -n 120` (expect `Build complete!`).
-- **Feature flag:** `LiveRunsFlag.isEnabled` reads `UserDefaults(suiteName: "com.arya.PromptBoard")?.bool(forKey: "liveRunsEnabled") ?? false`, so the app and the MCP process read the same key. While false: no Runs tab, no run tools in `tools/list`, no badge or banner, Enter on a chain behaves as today. Turn on with `defaults write com.arya.PromptBoard liveRunsEnabled -bool true`. PR 19 deletes the flag.
+- **Feature flag:** `LiveRunsFlag.isEnabled` reads `(UserDefaults(suiteName: "com.arya.PromptBoard") ?? .standard).bool(forKey: "liveRunsEnabled")` (`UserDefaults(suiteName:)` returns nil when the name is the app's own bundle id, so the fallback reads the same domain), so the app and the MCP process read the same key. While false: no Runs tab, no run tools in `tools/list`, no badge or banner, Enter on a chain behaves as today. Turn on with `defaults write com.arya.PromptBoard liveRunsEnabled -bool true`. PR 19 deletes the flag.
 - Tiers: **Unit** = pure Kit logic. **Behavioural** = Kit flows against a temp data dir (files, locks, MCP call sequences through `RunService`), or an App flow checked with a debug notification. **Smoke** = a real app run before ship.
 - App verification (no App test target): Kit tests for the same logic, `swift build`, then a debug notification with `PROMPTBOARD_DEBUG=1`, read back with `log stream --predicate 'eventMessage CONTAINS "PromptBoardDebug"' --style compact`. Post with:
   `xcrun swift -e 'import Foundation; DistributedNotificationCenter.default().postNotificationName(.init("com.arya.PromptBoard.debug.<name>"), object: "<arg>", userInfo: nil, deliverImmediately: true)'`
@@ -57,7 +57,7 @@ Failure modes the spec implies but does not test, most likely first. Each has a 
 1. **Schema additions to spec §6.1** (the spec marks it a draft): `Run.ordinal` (nth live run of the repo root at start), `Run.seatShare` (1 = seat owner, 2+ = sharing project, O4), `Run.saveOfferDismissed`, `Step.agentReadVersion` (for the one-time reread), `Step.textEdited` (for O5 link-keeping). All written once or by one owner.
 2. **Seat order:** "lowest free seat" = `Seat.allCases` order L, l, C, r, R.
 3. **No eviction in v1:** with 5 seats taken, a new repo root always shares the least-busy seat (fewest live runs, ties by seat order). Eviction is v3.
-4. **Missing linked prompt at `start_run`:** the step is left out of the snapshot (same as `ChainStepList` skips it). A chain with no resolvable steps fails with `chain has no steps`.
+4. **Missing linked prompt at `start_run`:** the step is left out of the snapshot (`ChainStepList.rows` keeps a `.missing` row, but selection skips it via `readyIndices`). A chain with no resolvable steps fails with `chain has no steps`.
 5. **Banner fallback:** when `Bundle.main.bundleIdentifier` is nil (`swift run`), the notifier logs `PromptBoardDebug banner …` instead of an AppKit alert panel. A modal alert per failed run would block the debug flow. The banner itself is checked in the signed-app smoke (Task 19).
 6. **Chain repeat syntax:** a line `repeat: N` right after a step in the chain body. Older app versions ignore any line that is not `- @<uuid>` or a fence (`Chain.swift:55-78`), so old files and old readers both work.
 7. **"Save as new chain…"** uses a title field inside the save-back sheet and calls `store.addChain`. `ChainEditorView` is not changed.
@@ -68,24 +68,26 @@ Failure modes the spec implies but does not test, most likely first. Each has a 
 | # | Title | Scope (modules/files) | ~Lines | Depends on | Tests (tier) | Verify by |
 |---|---|---|---|---|---|---|
 | 1 | Refactor: extract `withExclusiveFileLock(at:)` | `FileLock.swift` (new), `LibraryRepository.swift:340-360` | 70 | — (independent) | 2 Unit | `swift test --filter FileLockTests`; full suite 291 |
-| 2 | Kit: chain step repeat max | `Chain.swift`, `LibraryRepository.swift:299-330`, `+Chains.swift:7-32`, `ChainDraft.swift`, `LibraryStore.swift:89-133` | 230 | — (independent) | 8 Unit | `swift test --filter ChainRepeatTests` |
-| 3 | Kit: `Run` model, report limits, errors, flag | `Run.swift`, `RunError.swift`, `LiveRunsFlag.swift` (new) | 200 | — (independent) | 6 Unit | `swift test --filter RunModelTests` |
-| 4 | Kit: `RepoRoot` + `SeatRegistry` | `RepoRoot.swift`, `SeatRegistry.swift` (new) | 190 | 3 | 7 Unit | `swift test --filter SeatRegistryTests` |
-| 5 | Kit: `RunRepository` | `RunRepository.swift` (new), `LibraryRepository.swift:88` | 220 | 1, 3, 4 | 4 Unit, 3 Behavioural | `swift test --filter RunRepositoryTests` |
-| 6 | Kit: `RunService` start + end, chain lookup | `RunService.swift` (new), `+Chains.swift` | 240 | 2, 5 | 2 Unit, 8 Behavioural | `swift test --filter RunStartTests` |
+| 2 | Kit: chain step repeat max | `Chain.swift`, `LibraryRepository.swift:299-330`, `+Chains.swift:7-32`, `ChainDraft.swift`, `LibraryStore.swift:89-133,379`, `Commands.swift:85`, `AppState.swift:152`, `ItemDetailView.swift:186` | 250 | — (independent) | 8 Unit | `swift test --filter ChainRepeatTests` |
+| 3 | Kit: `Run` model, report limits, errors, flag | `Run.swift`, `RunError.swift`, `LiveRunsFlag.swift` (new) | 190 | — (independent) | 5 Unit | `swift test --filter RunModelTests` |
+| 4 | Kit: `RepoRoot` + `SeatRegistry` | `RepoRoot.swift`, `SeatRegistry.swift` (new) | 180 | 3 | 6 Unit | `swift test --filter SeatRegistryTests` |
+| 5 | Kit: `RunRepository` | `RunRepository.swift` (new), `LibraryRepository.swift:25` | 220 | 1, 3, 4 | 4 Unit, 3 Behavioural | `swift test --filter RunRepositoryTests` |
+| 6 | Kit: `RunService` start + end, chain lookup | `RunService.swift` (new), `+Chains.swift` | 250 | 2, 5 | 2 Unit, 9 Behavioural | `swift test --filter RunStartTests` |
 | 7 | Kit: `RunService` next + mark | `RunService+Steps.swift` (new) | 280 | 6 | 11 Behavioural | `swift test --filter RunStepTests` |
-| 8 | Kit: `RunService` edits + user actions | `RunService+Edits.swift` (new) | 260 | 7 | 11 Behavioural | `swift test --filter RunEditTests` |
+| 8 | Kit: `RunService` edits + user actions | `RunService+Edits.swift` (new) | 260 | 7 | 12 Behavioural | `swift test --filter RunEditTests` |
 | 9 | Kit: `RunSaveBack` | `RunSaveBack.swift` (new) | 180 | 2, 3 (parallel with 4-8) | 6 Unit, 1 Behavioural | `swift test --filter RunSaveBackTests` |
-| 10 | CLI: 5 run tools over MCP (flagged) | `RunPayload.swift` (Kit, new), `RunToolbox.swift` (new), `PromptToolbox.swift:153-176`, `MCPCommand.swift:13-29,53-54,74-96` | 300 | 8 | 7 Unit + MCP pipe (Behavioural) | `swift test --filter RunPayloadTests`; pipe script |
-| 11 | Kit: `RunPresentation` + `RunAlerts` | `RunPresentation.swift`, `RunAlerts.swift` (new), `ChainProgressView.swift` | 210 | 3 (parallel with 4-10) | 9 Unit | `swift test --filter RunPresentationTests` |
+| 9a | Kit: `RunService` input limits (catch-up) | `RunService.swift`, `RunService+Steps.swift`, `RunService+Edits.swift` | 60 | 9 | 1 Behavioural, 2 Unit | `swift test --filter RunStartTests`, `RunStepTests`, `RunEditTests` |
+| 10 | CLI: 5 run tools over MCP (flagged) | `RunToolbox.swift` (new), `PromptToolbox.swift:153-176`, `MCPCommand.swift:13-29,53-54,74-96` | 290 | 9a | 3 Behavioural (MCP pipe) | pipe script (Task 10 Step 5) |
+| 11 | Kit: `RunPresentation` + `RunAlerts` | `RunPresentation.swift`, `RunAlerts.swift` (new), `ChainProgressView.swift` | 190 | 3 (parallel with 4-10) | 8 Unit | `swift test --filter RunPresentationTests` |
 | 12 | Kit: `RunStore` (watch + user actions) | `RunStore.swift` (new) | 200 | 8, 11 | 5 Behavioural | `swift test --filter RunStoreTests` |
-| 13 | App: Runs tab, read-only (flagged) | `QuickInsertModel.swift:14,36-44,73-75`, `QuickInsertView.swift:19-57`, `RunsTabView.swift` (new), `RunShapes.swift` (new), `QuickInsertController.swift:19`, `AppDelegate.swift:20-24`, `DebugHooks.swift` | 330 | 12 | Behavioural (debug) | `swift build`; debug `runsDump` |
-| 14 | App: Runs tab actions + keyboard | `RunsTabView.swift`, `QuickInsertModel.swift`, `QuickInsertController.swift:315-368`, `DebugHooks.swift` | 230 | 13 | Behavioural (debug) | debug `runAction` |
+| 12a | Refactor: extract `progressBar` from `QuickInsertView` | `ChainProgressBar.swift` (new), `QuickInsertView.swift:161,403-425` | 40 | — (independent) | none (pure move) | `swift build`; `swift test` green |
+| 13 | App: Runs tab, read-only (flagged) | `QuickInsertModel.swift:14,36-44,73-75`, `QuickInsertView.swift:19-57`, `RunsTabView.swift` (new), `RunShapes.swift` (new), `QuickInsertController.swift:19`, `AppDelegate.swift:20-24`, `DebugHooks.swift` | 320 | 12, 12a | Behavioural (debug) | `swift build`; debug `runsDump` |
+| 14 | App: Runs tab actions + keyboard | `RunsTabView.swift`, `QuickInsertModel.swift`, `QuickInsertController.swift:315-368`, `DebugHooks.swift` | 210 | 13 | Behavioural (debug) | debug `runAction` |
 | 15 | App: live step edits in Runs tab | `RunsTabView.swift`, `RunStepEditor.swift` (new), `DebugHooks.swift` | 220 | 14 | Behavioural (debug) | debug `runEditStep` |
 | 16 | App: save back sheet | `RunSaveBackSheet.swift` (new), `RunsTabView.swift`, `QuickInsertModel.swift`, `DebugHooks.swift` | 240 | 9, 14 | Behavioural (debug) | debug `runSaveBack` + `promptboard get` |
-| 17 | App: menu bar badge, banner, "N running" badge | `StatusItemController.swift:18-22`, `RunAlertNotifier.swift` (new), `AppDelegate.swift`, `QuickInsertView.swift:140-160` | 190 | 12 | Behavioural (debug) | debug `runsDump` + log `banner` |
+| 17 | App: menu bar badge, banner, "N running" badge | `StatusItemController.swift:18-22`, `RunAlertNotifier.swift` (new), `AppDelegate.swift`, `QuickInsertView.swift:140-160` | 200 | 12 | Behavioural (debug) | debug `runsDump` + log `banner` |
 | 18 | App: repeat max control in the chain editor | `QuickInsertView.swift:329-378`, `QuickInsertModel.swift:277-280` | 90 | 2 (parallel with 3-17) | Behavioural (debug) | debug `chainEditor` + `promptboard get` |
-| 19 | Wire up: drop flag, Enter copies run instruction, README, smoke | `LiveRunsFlag.swift` (delete), `QuickInsertModel.swift:126-169`, `MCPCommand.swift`, `DebugHooks.swift:322-343`, `README.md` | 160 | 10, 15, 16, 17, 18 | 1 Smoke + Behavioural re-run | Task 19 smoke |
+| 19 | Wire up: drop flag, Enter copies run instruction, README, smoke | `LiveRunsFlag.swift` (delete), `QuickInsertModel.swift:126-169`, `MCPCommand.swift`, `DebugHooks.swift:322-343`, `README.md` | 155 | 10, 15, 16, 17, 18 | 1 Smoke + Behavioural re-run | Task 19 smoke |
 
 Phases and prerequisites:
 
@@ -94,7 +96,7 @@ Phases and prerequisites:
 - **P2 Run engine** = PRs 6-9. Prerequisite: P1 `RunRepository`; PR 2 for chain repeat.
 - **P3 MCP tools** = PR 10. Prerequisite: P2 `RunService` complete.
 - **P4 App state** = PRs 11-12. Prerequisite: P2 `RunService` (PR 11 needs only `Run`).
-- **P5 UI (flagged)** = PRs 13-18. Prerequisite: P4 `RunStore`; PR 16 needs PR 9; PR 18 needs only PR 2.
+- **P5 UI (flagged)** = PRs 12a, 13-18. Prerequisite: P4 `RunStore`; PR 12a needs nothing (merge it before PR 13); PR 16 needs PR 9; PR 18 needs only PR 2.
 - **P6 Wire up** = PR 19. Prerequisite: P3 and P5.
 
 ```
@@ -104,6 +106,7 @@ PR3 -> PR4 -------> PR5 ---> PR6 -> PR7 -> PR8 -------> PR10 -------------------
 PR2 ---------------------/                     \------> PR12 -> PR13 -> PR14 -> PR15 ---------------> PR19
 PR3 ----------------------------------> PR11 ----------/                    \-> PR16 <- PR9         /
 PR2 + PR3 -> PR9                                               PR12 -> PR17 --------------------------/
+PR12a -> PR13 (independent refactor, merges before PR13)
 PR2 -> PR18 -------------------------------------------------------------------------------------/
 ```
 
@@ -145,6 +148,7 @@ func withExclusiveFileLock<T>(at lockFileURL: URL, timeout: Duration = .seconds(
 - Modify: `Sources/PromptBoardKit/LibraryRepository+Chains.swift:7-17` (`addChain`), `:20-32` (`updateChain`)
 - Modify: `Sources/PromptBoardKit/ChainDraft.swift` (field, setter, remap in move/remove, `init(chain:)` copies it)
 - Modify: `Sources/PromptBoardKit/LibraryStore.swift:89-105` (`addChain`, `updateChain` pass through), `:121-131` (`saveChain` passes `draft.repeatMax`)
+- Modify the other `ChainBody.render` callers so the `repeat:` line is not dropped: `Sources/PromptBoardKit/LibraryStore.swift:379` (reload fingerprint, so a repeat-only change reloads), `Sources/PromptBoardCLI/Commands.swift:85` (`get` output), `Sources/PromptBoardApp/AppState.swift:152` (copy), `Sources/PromptBoardApp/Overlay/ItemDetailView.swift:186` (detail text). Each passes `chain.repeatMax`.
 - Test: `Tests/PromptBoardKitTests/ChainRepeatTests.swift` (new)
 
 **Interfaces:**
@@ -155,7 +159,7 @@ public init(id: UUID = UUID(), title: String, steps: [Step], repeatMax: [Int: In
             createdAt: Date = Date(), updatedAt: Date = Date())
 public init(from decoder: any Decoder) throws        // repeatMax = decodeIfPresent ?? [:]
 public static func render(_ steps: [Chain.Step], repeatMax: [Int: Int] = [:]) -> String   // ChainBody: "repeat: N" line after the step
-public static func parseRepeatMax(_ body: String) -> [Int: Int]                           // ChainBody: applies to the step just before
+public static func parseRepeatMax(_ body: String) -> [Int: Int]                           // ChainBody: applies to the step just before; skips bad lines (non-numeric N, no step before) exactly as parse(_:) skips lines it cannot read, so indices match parse's steps
 @discardableResult public func addChain(title: String, steps: [Chain.Step], repeatMax: [Int: Int] = [:], group: String? = nil) throws -> Chain
 @discardableResult public func updateChain(id: UUID, title: String, steps: [Chain.Step], repeatMax: [Int: Int]? = nil) throws -> Chain  // nil keeps the stored map
 public private(set) var repeatMax: [Int: Int]                     // ChainDraft
@@ -244,10 +248,9 @@ Messages (verbatim, used by every later task): `chain not found` · `ambiguous c
   - `outputKeepsLast4KB`: 5000 × `"a"` → `utf8.count == 4096`, ends with `"a"`; `nil` → `nil`.
   - `outputNeverSplitsScalar`: `"x" + String(repeating: "é", count: 3000)` → no `"\u{FFFD}"`, `utf8.count <= 4096`, `hasSuffix("é")`.
   - `badgeRules`: `ordinal 2` → nil; `ordinal 3` → 3; `seatShare 2, ordinal 1` → 2.
-  - `errorMessagesMatchSpec`: `.ambiguousChain(name: "ship", candidates: [a, b]).message.hasPrefix("ambiguous chain \"ship\": candidates [")`; `.stepChanged.message == "step changed, reload"`; `.invalidParams("x").isInvalidParams`.
 - [ ] **Step 2:** `swift test --filter RunModelTests` → FAIL (`cannot find 'Run' in scope`).
 - [ ] **Step 3:** implement.
-- [ ] **Step 4:** `swift test --filter RunModelTests` → 6 passed. Full suite green.
+- [ ] **Step 4:** `swift test --filter RunModelTests` → 5 passed. Full suite green.
 - [ ] **Step 5:** commit `feat(kit): run model, report limits and run errors`.
 
 ## Task 4 (PR 4) — Kit: `RepoRoot` + `SeatRegistry` (R10, R13, O4)
@@ -284,10 +287,9 @@ public struct SeatRegistry: Codable, Equatable, Sendable {
   - `knownRootKeepsSeat`: claim A, claim B, claim A → A's seat both times, `lastUsedAt` updated.
   - `sixthRootSharesLeastBusySeat` (O4): 5 seats, `liveRunCount = [.farLeft: 2, .left: 1, .center: 1, .right: 0, .farRight: 1]` → `(.right, 2)`.
   - `liveSeatNeverReassigned`: after the 6th claim, the original `.right` owner still claims `(.right, 1)`.
-  - `registryJSONMatchesSpec`: encoded JSON has `"seats":[{"seat":"C","repoRoot":…,"lastUsedAt":…}]` shape.
 - [ ] **Step 2:** `swift test --filter SeatRegistryTests` → FAIL (`cannot find 'RepoRoot'`).
 - [ ] **Step 3:** implement.
-- [ ] **Step 4:** → 7 passed. Full suite green.
+- [ ] **Step 4:** → 6 passed. Full suite green.
 - [ ] **Step 5:** commit `feat(kit): repo root resolution and seat registry`.
 
 ## Task 5 (PR 5) — Kit: `RunRepository` (R2 storage)
@@ -296,7 +298,7 @@ public struct SeatRegistry: Codable, Equatable, Sendable {
 
 **Files:**
 - Create: `Sources/PromptBoardKit/RunRepository.swift`
-- Modify: `Sources/PromptBoardKit/LibraryRepository.swift:88` (add `runsDirectoryURL` beside `chainStateURL`)
+- Modify: `Sources/PromptBoardKit/LibraryRepository.swift:25` (add `runsDirectoryURL` beside `chainStateURL`)
 - Test: `Tests/PromptBoardKitTests/RunRepositoryTests.swift` (new)
 
 **Interfaces:**
@@ -343,7 +345,7 @@ Lock file: `Runs/.lock`. Writes: `Data.write(to:options: .atomic)`.
 
 **Interfaces:**
 ```swift
-// Consumes: RunRepository.create/update, SeatRegistry.claim, RepoRoot.resolve, LibraryRepository.load(), Chain.repeatMax
+// Consumes: RunRepository.create/update, SeatRegistry.claim, RepoRoot.resolve, LibraryRepository.load(), Chain.steps, Chain.repeatMax
 // Produces
 public func chains(matching name: String) throws -> [Chain]   // LibraryRepository: exact title case-insensitive, else case-insensitive substring
 public struct RunService: Sendable {
@@ -356,14 +358,15 @@ public struct RunService: Sendable {
     public static func instruction(forChainTitle title: String) -> String   // Run the PromptBoard chain "<title>" with start_run.
 }
 ```
-`startRun`: check the folder (exists and is a directory) → match chains → resolve steps from one `load()` (linked → prompt content, `promptID` kept; missing → left out; Plan call 4) → **then** take the runs lock in `create` (library read happens before the runs lock, never inside it). `ordinal` = live runs with the same `repoRoot` + 1. Step 0 is `.running`, run `.running`, `currentStep` 0. `endRun`: `.complete` or `.aborted` (note required) → `status .ended`, `outcome`, `endedAt`, `endNote`.
+`startRun`: check the folder (absolute path, exists, is a directory) → match chains → resolve steps from one `load()` by enumerating `chain.steps` with their own index (`ChainStepList.rows` hides the prompt id, so it is not used): a linked step whose prompt exists becomes a snapshot step (prompt content, `promptID` kept), a linked step whose prompt is missing is dropped (Plan call 4), a custom step keeps its text, and each kept step takes `chain.repeatMax[index]` at that moment, so a dropped step can never shift a later step's repeat → **then** take the runs lock in `create` (library read happens before the runs lock, never inside it). `ordinal` = live runs with the same `repoRoot` + 1. Step 0 is `.running`, run `.running`, `currentStep` 0. `endRun`: `.complete` or `.aborted` (note required) → `status .ended`, `outcome`, `endedAt`, `endNote`.
 
 - [ ] **Step 1: failing tests**
   - Unit `instructionText`: `instruction(forChainTitle: "ship") == "Run the PromptBoard chain \"ship\" with start_run."`
   - Unit `nameMatchRules`: chains "ship", "ship v2", "Review" → `chains(matching: "SHIP")` = ["ship"]; `"shi"` = 2 hits; `"nope"` = [].
   - Behavioural `startRunSnapshotsResolvedSteps`: prompt P content "Write the spec", chain "ship" = `[.linked(P), .custom("review it")]` with `repeatMax [1: 3]` → `steps == ["Write the spec", "review it"]`; file step 0 `promptID == P.id`, `origin == .chain`, `status == .running`; step 1 `repeatMax == 3`.
+  - Behavioural `missingLinkedStepKeepsLaterRepeat`: chain `[.linked(P), .linked(deletedID), .custom("review it")]` with `repeatMax [2: 3]` → `steps == ["Write the spec", "review it"]`; file step 1 (`"review it"`) has `repeatMax == 3`, step 0 has `nil`.
   - Behavioural `ambiguousAndMissingNames`: `"shi"` throws `.ambiguousChain(name: "shi", candidates:)` with 2 candidates (titles + ids); `"nope"` throws `.chainNotFound`; a chain whose only step links a deleted prompt throws `.emptyChain`.
-  - Behavioural `missingFolderRejected`: `folder: tmp/none` throws `.folderDoesNotExist`.
+  - Behavioural `missingFolderRejected`: `folder: tmp/none` throws `.folderDoesNotExist`. (The relative `folder: "relative/dir"` → `.invalidParams` check lands in PR 9a.)
   - Behavioural `registerAssignedOnceAtStart`: 3 runs on one folder → registers `[.high, .low, .low]`, `badge` of the 3rd == 3; `endRun` the 1st, reread the 2nd → still `.low`.
   - Behavioural `worktreeRunSharesRepoSeat` (Review Focus 5): run on `main`, run on its worktree → same `seat`, `repoRoot == main`.
   - Behavioural `deletedChainDoesNotStopRun` (Review Focus 3): start, `deleteChain(id:)`, then `endRun(.complete)` succeeds and the run file still holds both steps.
@@ -371,7 +374,7 @@ public struct RunService: Sendable {
   - Behavioural `startRunNeverWritesLibrary`: bytes of every file under `libraryURL` equal before and after start + end; editing P's content after start leaves the run's step 0 text "Write the spec".
 - [ ] **Step 2:** `swift test --filter RunStartTests` → FAIL (`cannot find 'RunService'`).
 - [ ] **Step 3:** implement.
-- [ ] **Step 4:** → 10 passed. Full suite green.
+- [ ] **Step 4:** → 11 passed. Full suite green.
 - [ ] **Step 5:** commit `feat(kit): start and end chain runs`.
 
 ## Task 7 (PR 7) — Kit: `RunService` next + mark (R1, R3, R12, O2, O3)
@@ -398,7 +401,7 @@ extension RunService {
     public func markStep(runID: UUID, step: Int, status: MarkStatus, note: String?, output: String?, links: [String]) throws -> StepReply
 }
 ```
-Inside one `update`, in this order: ended → `.runEnded`; set `lastAgentCallAt`; run `.needsYou`/`.failed` → `.waiting(nil)`; (mark only) note check, then `step != currentStep` → `.notCurrentStep`; if `agentReadVersion != nil && != version` → store version, return `.reread`. Returning `.step` stores `agentReadVersion = version`. `done` → step `.done`, next pending becomes `.running`, or none left → run `.ended`/`.complete` and `.finished`. `again` → `passes += 1`; `passes >= repeatMax` → step and run `.needsYou`, `.waiting("repeat max reached")`; else step `.looping`, same step. `failed` / `needs_you` → step and run take that status, `.waiting(nil)`.
+At entry, before the `update`, `markStep` checks `links` and `step` range (limits land in PR 9a). Inside one `update`, in this order: ended → `.runEnded`; set `lastAgentCallAt`; run `.needsYou`/`.failed` → `.waiting(nil)`; (mark only) note check, then `step != currentStep` → `.notCurrentStep`; if `agentReadVersion != nil && != version` → store version, return `.reread`. Returning `.step` stores `agentReadVersion = version`. `done` → step `.done`, next pending becomes `.running`, or none left → run `.ended`/`.complete` and `.finished`. `again` → `passes += 1`; `passes >= repeatMax` → step and run `.needsYou`, `.waiting("repeat max reached")`; else step `.looping`, same step. `failed` / `needs_you` → step and run take that status, `.waiting(nil)`.
 
 - [ ] **Step 1: failing tests (Behavioural, temp data dir, 3-step chain "ship")**
   - `walkStepsToFinish`: `nextStep` → `.step(index: 0, text: "Write the spec", version: 1, repeatMax: nil, userNote: nil)`; mark 0 done note "spec written" → `.step(index: 1, …)`; mark 1, mark 2 done → `.finished`; run `status .ended`, `outcome .complete`; step 0 `note == "spec written"`.
@@ -411,6 +414,7 @@ Inside one `update`, in this order: ended → `.runEnded`; set `lastAgentCallAt`
   - `failedPausesNotEnds` (O3): mark `failed` → run `.failed`, not `.ended`; `nextStep` → `.waiting(nil)`.
   - `endedRunRejectsCalls`: after `.finished`, `nextStep` throws `.runEnded`; unknown id throws `.runNotFound`.
   - `everyCallStampsLastAgentCall`: injected clock t0, t1, t2 → `lastAgentCallAt == t2` after start, next, mark.
+  - Unit `inputLimitsRejected` (lands in PR 9a): `markStep` with 21 links, with one 2,049-character link, and with `step: 9` (out of range) each throws `.invalidParams`.
   - `concurrentMarkStepAdvancesOnce` (Review Focus 1): two threads `markStep(step: 0, .done, note: "a")` → exactly one returns `.step(index: 1, …)`, the other throws `.notCurrentStep(step: 0, current: 1)`; step 1 `status == .running`, `note == nil`.
 - [ ] **Step 2:** `swift test --filter RunStepTests` → FAIL (`value of type 'RunService' has no member 'nextStep'`).
 - [ ] **Step 3:** implement.
@@ -442,9 +446,9 @@ extension RunService {
     public func dismissSaveOffer(runID: UUID) throws             // saveOfferDismissed = true
 }
 ```
-Wrong-state user actions throw `.notWaiting`. User actions do not touch `lastAgentCallAt`.
+Wrong-state user actions throw `.notWaiting`. `editSteps` checks `step` range and clamps `repeatMax` at entry (limits land in PR 9a). User actions do not touch `lastAgentCallAt`.
 
-- [ ] **Step 1: failing tests (Behavioural)**
+- [ ] **Step 1: failing tests (11 Behavioural, 1 Unit)**
   - `addAfterCurrentAppends`: `.add(at: nil, text: "deploy", repeatMax: nil)` by `.agent` → 4 steps, last `origin .agent`, `status .pending`, `version 1`.
   - `addAtOrBeforeCurrentRejected`: current 1, `.add(at: 1, …)` → `.addBeforeCurrent`.
   - `staleVersionRejected` (R5): two `.update(step: 2, version: 1, text: …)` in a row → second throws `.stepChanged` (message `step changed, reload`).
@@ -456,9 +460,10 @@ Wrong-state user actions throw `.notWaiting`. User actions do not touch `lastAge
   - `retrySkipEnd` (O3): failed → `retryStep` → `nextStep` returns step 0; failed again → `skipStep` → step 0 `.skipped`, `nextStep` returns step 1; `endRunByUser` → `outcome .aborted`, `endNote "ended in PromptBoard"`.
   - `userActionInWrongStateRejected`: `continueRun` on a running run → `.notWaiting`.
   - `editsNeverTouchChainFile`: chain file bytes equal after 3 edits + skip + end.
+  - `editLimitsEnforced` (Unit; lands in PR 9a): `.update(step: 99, version: 1, text: "x", repeatMax: nil)` and `.remove(step: -1, version: 1)` each throw `.invalidParams`; `.add(at: nil, text: "a", repeatMax: 1)` stores no `repeatMax`; `.add(at: nil, text: "b", repeatMax: 500)` stores 99.
 - [ ] **Step 2:** `swift test --filter RunEditTests` → FAIL (`cannot find 'StepEdit'`).
 - [ ] **Step 3:** implement.
-- [ ] **Step 4:** → 11 passed. Full suite green.
+- [ ] **Step 4:** → 12 passed. Full suite green.
 - [ ] **Step 5:** commit `feat(kit): live step edits and user run actions`.
 
 ## Task 9 (PR 9) — Kit: `RunSaveBack` (R14, O5)
@@ -495,49 +500,62 @@ public enum RunSaveBack {
 - [ ] **Step 4:** → 7 passed. Full suite green.
 - [ ] **Step 5:** commit `feat(kit): save a run back to its chain`.
 
-## Task 10 (PR 10) — CLI: 5 run tools over MCP, flagged (R1, R11)
+## Task 9a (PR 9a) — Kit: `RunService` input limits (catch-up for PRs 6-8)
 
-**Prerequisite:** PR 8.
+**Prerequisite:** PR 9. PRs 6-8 were built before these limits joined Tasks 6-8; this PR lands only what the built code lacks (the `editSteps` step-range check already exists in `RunService+Edits.swift:95`).
 
 **Files:**
-- Create: `Sources/PromptBoardKit/RunPayload.swift` (JSON mapping + argument parsing, testable in Kit)
-- Create: `Sources/PromptBoardCLI/RunToolbox.swift`
+- Modify: `Sources/PromptBoardKit/RunService.swift` (`startRun`, before the `fileExists` check at `:26`)
+- Modify: `Sources/PromptBoardKit/RunService+Steps.swift` (`markStep`, at entry before `runs.update` at `:28`)
+- Modify: `Sources/PromptBoardKit/RunService+Edits.swift` (`editSteps`, clamp `repeatMax` in `.add` and `.update`)
+- Test: `Tests/PromptBoardKitTests/RunStartTests.swift`, `RunStepTests.swift`, `RunEditTests.swift` (add one test each)
+
+**Interfaces:** none new. Limits as in Task 10: `startRun` `folder` must start with `/` else `.invalidParams`; `markStep` `links` at most 20 entries, each at most 2,048 characters, and `step` within `0..<steps.count`, each else `.invalidParams`; `editSteps` `repeatMax` clamped (not rejected) to 2...99, below 2 means none.
+
+- [ ] **Step 1: failing tests**
+  - Behavioural `relativeFolderRejected` (`RunStartTests`): `folder: "relative/dir"` throws `.invalidParams`.
+  - Unit `inputLimitsRejected` (`RunStepTests`): `markStep` with 21 links, with one 2,049-character link, and with `step: 9` (out of range) each throws `.invalidParams`.
+  - Unit `editLimitsEnforced` (`RunEditTests`): `.update(step: 99, version: 1, text: "x", repeatMax: nil)` and `.remove(step: -1, version: 1)` each throw `.invalidParams` (already green); `.add(at: nil, text: "a", repeatMax: 1)` stores no `repeatMax`; `.add(at: nil, text: "b", repeatMax: 500)` stores 99.
+- [ ] **Step 2:** `swift test --filter RunStartTests`, `RunStepTests`, `RunEditTests` → the three new tests FAIL (red first); every older test stays green.
+- [ ] **Step 3:** implement.
+- [ ] **Step 4:** → `RunStartTests` 12 passed, `RunStepTests` 12 passed, `RunEditTests` 13 passed. Full suite green.
+- [ ] **Step 5:** commit `feat(kit): enforce run input limits`.
+
+## Task 10 (PR 10) — CLI: 5 run tools over MCP, flagged (R1, R11)
+
+**Prerequisite:** PR 9a.
+
+**Files:**
+- Create: `Sources/PromptBoardCLI/RunToolbox.swift` (JSON mapping and argument parsing only; no Kit payload type, no input validation)
 - Modify: `Sources/PromptBoardCLI/PromptToolbox.swift:157` (`makeTool` from `private` to internal; no other change)
-- Modify: `Sources/PromptBoardCLI/MCPCommand.swift:13-17` (build `RunService` from `location`), `:23-29` (init takes it), `:53-54` (`tools/list` appends run tools when `LiveRunsFlag.isEnabled`), `:74-96` (`tools/call` tries `RunToolbox.call` first)
-- Test: `Tests/PromptBoardKitTests/RunPayloadTests.swift` (new)
+- Modify: `Sources/PromptBoardCLI/MCPCommand.swift:13-17` (build `RunService` from `location`), `:23-29` (init takes it), `:53-54` (`tools/list` appends run tools when `LiveRunsFlag.isEnabled`), `:74-96` (`tools/call` tries `RunToolbox.call` first, but only when `LiveRunsFlag.isEnabled`; with the flag off a run tool name falls through to the existing unknown-tool error)
+- Test: no Kit test file; `PromptBoardCLI` has no test target, so the 3 checks below run as MCP pipe scripts (Behavioural).
 
 **Interfaces:**
 ```swift
-// Kit
-public enum RunPayload {
-    public static func reply(_ reply: StepReply) -> [String: Any]
-    // .step → {"index","text","version","repeat_max"?,"user_note"?}; .reread → {"reread":true}
-    // .waiting(r) → {"status":"waiting","reason"?}; .finished → {"finished":true}
-    public static func started(_ started: RunService.Started) -> [String: Any]   // {"run_id","steps","seat","register"}
-    public static func steps(_ steps: [Run.Step]) -> [String: Any]               // {"steps":[{"index","text","version","status","repeat_max"?}]}
-    public static func edits(from raw: Any?) throws -> [StepEdit]                // RunError.invalidParams on bad shape
-    public static func runID(from arguments: [String: Any]) throws -> UUID       // invalidParams("run_id must be a UUID")
-}
 // CLI
 enum RunToolbox {
     static var toolDefinitions: [[String: Any]] { get }   // start_run, next_step, mark_step, edit_steps, end_run (spec §7 arguments)
     static func call(name: String, arguments: [String: Any], service: RunService) -> PromptToolbox.CallOutcome?  // nil = not a run tool
+    // private mapping, snake_case keys:
+    //   StepReply .step → {"index","text","version","repeat_max"?,"user_note"?}; .reread → {"reread":true}
+    //   .waiting(r) → {"status":"waiting","reason"?}; .finished → {"finished":true}
+    //   Started → {"run_id","steps","seat","register"}; steps → {"steps":[{"index","text","version","status","repeat_max"?}]}
+    //   edits(from:) throws RunError.invalidParams on bad shape; runID(from:) → invalidParams("run_id must be a UUID")
 }
 final class MCPStdioServer { init(repository: LibraryRepository, runService: RunService) }
 ```
 `RunError` maps: `isInvalidParams` → `.invalidParams(message)`, else `.domainError(message)`. `end_run` success → `{"ended":true}`. `start_run` description tells the agent: an ambiguous name returns candidates, ask the user.
 
-- [ ] **Step 1: failing tests (Unit)**
-  - `stepReplyPayload`: `.step(index: 1, text: "t", version: 2, repeatMax: 3, userNote: "n")` → `["index": 1, "text": "t", "version": 2, "repeat_max": 3, "user_note": "n"]`; nil optionals are absent keys.
-  - `otherRepliesPayload`: `.reread` → `["reread": true]`; `.waiting(reason: nil)` → `["status": "waiting"]`; `.finished` → `["finished": true]`.
-  - `startedPayload`: keys `run_id` (uuid string), `steps`, `seat == "C"`, `register == "high"`.
-  - `editsParse`: `[["op": "add", "text": "x"], ["op": "update", "step": 2, "version": 1, "text": "y"], ["op": "remove", "step": 3, "version": 2]]` → the 3 `StepEdit` values.
-  - `editsRejectBadShape`: `[["op": "move"]]` and `[["op": "update", "step": 2]]` (no version) → `.invalidParams`.
-  - `runIDParse`: `["run_id": "nope"]` → `.invalidParams("run_id must be a UUID")`.
-  - `stepsPayloadUsesSnakeCase`: a step with `repeatMax 3` → contains `"repeat_max": 3`, `"status": "pending"`.
-- [ ] **Step 2:** `swift test --filter RunPayloadTests` → FAIL (`cannot find 'RunPayload'`).
-- [ ] **Step 3:** implement `RunPayload`, `RunToolbox`, the `MCPCommand` changes. `swift build` → `Build complete!`.
-- [ ] **Step 4:** `swift test --filter RunPayloadTests` → 7 passed. Full suite green.
+Input limits are enforced in `RunService` (Kit, Tasks 6, 7 and 8; built in PR 9a), at the entry of each method that takes the argument, throwing `RunError.invalidParams`: `startRun` `folder` an absolute path (starts with `/`); `markStep` `links` at most 20 entries, each at most 2,048 characters, and `step` within `0..<steps.count`; `editSteps` `step` within `0..<steps.count`, and `repeatMax` clamped (not rejected) to 2...99 as `ChainDraft.setRepeatMax` does (below 2 means none). `RunToolbox` only maps `RunError.invalidParams` to `-32602`.
+
+- [ ] **Step 1: failing checks (Behavioural, MCP pipe)** (the rejected-scheme rule for links is the Unit test `openableLinks` in Task 11)
+  - `replyShapes`: `next_step` and `start_run` replies carry snake_case keys (`repeat_max`, `user_note`, `run_id`, `seat == "C"`, `register == "high"`), nil optionals are absent keys; `.reread` → `{"reread":true}`; `.finished` → `{"finished":true}`.
+  - `editsAndRunIDParse`: `edit_steps` with `[{"op":"add","text":"x"},{"op":"update","step":2,"version":1,"text":"y"},{"op":"remove","step":3,"version":2}]` is accepted; `[{"op":"move"}]` and `[{"op":"update","step":2}]` (no version) → `-32602`; `run_id: "nope"` → `-32602` `run_id must be a UUID`.
+  - `runToolsHiddenWhenFlagOff`: with `liveRunsEnabled` deleted, `tools/call` `start_run` returns the same unknown-tool error as an unknown name, and `tools/list` has 7 tools.
+- [ ] **Step 2:** run the checks before implementing: `replyShapes` and `editsAndRunIDParse` → FAIL (`unknown tool: start_run`). `runToolsHiddenWhenFlagOff` passes already (no run tools exist yet), so it proves nothing until Step 3.
+- [ ] **Step 3:** implement `RunToolbox` and the `MCPCommand` changes. `swift build` → `Build complete!`. Then confirm `runToolsHiddenWhenFlagOff` red once: temporarily remove the `LiveRunsFlag.isEnabled` guard, rerun it → FAIL, restore the guard.
+- [ ] **Step 4:** re-run the 3 checks → all pass. `swift test` full suite green.
 - [ ] **Step 5 (Behavioural, MCP pipe):** with `defaults write com.arya.PromptBoard liveRunsEnabled -bool true`, a temp dir `$D` holding the 3-step chain file "ship" (hand-made, format from `Chain.swift:37-38`) and `PB="swift run promptboard mcp --data-dir $D"`:
   - `echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | $PB` → lists 12 tools; with the flag off → 7.
   - `start_run {"chain":"shi","folder":"'$PWD'"}` against chains "ship" and "ship v2" → `isError: true`, text starts `ambiguous chain "shi": candidates [`.
@@ -566,11 +584,10 @@ public enum RunPresentation {
     // needsYou → amberDiamond; failed → redSquare; pending → hollowRing
     public static func shape(for run: Run) -> RunShape          // needsYou → amberDiamond, failed → redSquare, stale → hatchedRing, ended → hexagon, running → current step's shape
     public static func urgencySorted(_ runs: [Run]) -> [Run]    // needs_you, failed, running, stale, ended; then newest lastAgentCallAt
-    public static func seatColorName(_ seat: Run.Seat) -> String   // L violet, l teal, C amber, r coral, R pink
-    public static func identitySymbol(_ register: Run.Register) -> String   // high "triangle.fill", low "circle"
     public static func runningCount(chainID: UUID, in runs: [Run]) -> Int    // live runs of that chain
     public static func alertCount(in runs: [Run]) -> Int                     // needs_you + failed
     public static func lastNote(_ run: Run) -> String?                       // endNote, else newest step note by updatedAt
+    public static func isOpenableLink(_ link: String) -> Bool                // http, https, or absolute path ("/…"); any other scheme false
 }
 public struct RunAlert: Equatable, Sendable {
     public enum Kind: Equatable, Sendable { case needsYou, failed }
@@ -588,15 +605,14 @@ extension ChainProgressView { public init(runSteps: [Run.Step]) }   // done/skip
   - `stepShapes`: one step per status → expected `RunShape` per the map above; looping with `passes 2, repeatMax 3` → `.repeatPips(filled: 2, total: 3)`.
   - `runShapeFixedColorsForAlerts`: run `.needsYou` → `.amberDiamond`, `.failed` → `.redSquare`.
   - `urgencyOrder`: runs ended, running, failed, needs_you, running (newer) → `[needs_you, failed, running(newer), running, ended]`.
-  - `seatColors`: `allCases.map(seatColorName) == ["violet", "teal", "amber", "coral", "pink"]`.
-  - `identitySymbols`: `.high → "triangle.fill"`, `.low → "circle"`.
   - `runningCountCountsLiveOnly`: 2 running + 1 ended of chain X → 2.
   - `alertCountSumsNeedsYouAndFailed`: 1 needs_you, 1 failed, 1 running → 2.
   - `newAlertsOnlyOnTransition`: previous running → current needs_you gives 1 alert `"ship needs you"`; same `previous == current` gives []; a new failed run gives `"ship failed"`.
+  - `openableLinks`: `javascript:alert(1)` and `ftp://x` → false; `https://example.com` and `/tmp` → true.
   - `litPathFromRunSteps`: [done, skipped, running, pending] → segments `[.done, .done, .current, .upcoming]`.
 - [ ] **Step 2:** `swift test --filter RunPresentationTests` → FAIL (`cannot find 'RunPresentation'`).
 - [ ] **Step 3:** implement.
-- [ ] **Step 4:** → 9 passed. Full suite green.
+- [ ] **Step 4:** → 8 passed. Full suite green.
 - [ ] **Step 5:** commit `feat(kit): run shapes, urgency order and alert diff`.
 
 ## Task 12 (PR 12) — Kit: `RunStore` (live watch + user actions)
@@ -612,7 +628,6 @@ extension ChainProgressView { public init(runSteps: [Run.Step]) }   // done/skip
 @MainActor @Observable
 public final class RunStore {
     public private(set) var runs: [Run]                  // RunPresentation.urgencySorted
-    public var alertCount: Int { get }
     public var onReload: (([Run], [RunAlert]) -> Void)?  // after every reload that changed runs
     public init(library: LibraryRepository)              // RunRepository(directoryURL: library.directoryURL), RunService(library:runs:)
     public func reload()
@@ -630,7 +645,7 @@ public final class RunStore {
 The 150 ms debounce is the spec's "debounce for the `Runs/` watcher" (§11).
 
 - [ ] **Step 1: failing tests (Behavioural)**
-  - `reloadSortsByUrgency`: 2 runs via `RunService`, mark one `needs_you`, `reload()` → `runs.first?.status == .needsYou`, `alertCount == 1`.
+  - `reloadSortsByUrgency`: 2 runs via `RunService`, mark one `needs_you`, `reload()` → `runs.first?.status == .needsYou`, `RunPresentation.alertCount(in: runs) == 1`.
   - `watcherPicksUpAgentWrite`: `startWatching()`, then `RunService.markStep` from the test (as the MCP process would) → within 2 s `runs` shows the new step status.
   - `onReloadFiresAlertOnce`: mark `failed`, `reload()` twice → `onReload` alerts counts `[1, 0]` (second reload unchanged, no callback or empty).
   - `userActionErrorsAreMessages`: `continueRun` on a running run → `"run is not waiting for you"`; on a needs_you run → nil and status `.running`.
@@ -640,9 +655,21 @@ The 150 ms debounce is the spec's "debounce for the `Runs/` watcher" (§11).
 - [ ] **Step 4:** → 5 passed. Full suite green.
 - [ ] **Step 5:** commit `feat(kit): observable run store with live reload`.
 
+## Task 12a (PR 12a) — Refactor: extract `progressBar` from `QuickInsertView`
+
+**Prerequisite:** none. Pure move, no behaviour change. Merge before PR 13.
+
+**Files:**
+- Create: `Sources/PromptBoardApp/Overlay/ChainProgressBar.swift` (`struct ChainProgressBar: View { let progress: ChainProgressView }`, body = the current `progressBar(_:)` body; `accent` and the two colors move or are passed in)
+- Modify: `Sources/PromptBoardApp/Overlay/QuickInsertView.swift:161` (call site becomes `ChainProgressBar(progress: progress)`), `:403-425` (delete the private method)
+
+- [ ] **Step 1:** move. `swift build` → `Build complete!`. `swift test` green.
+- [ ] **Step 2:** pure move, so `swift build` and `swift test` green are the check (the `snapshot` debug hook writes a PNG only, nothing to diff as text).
+- [ ] **Step 3:** commit `refactor(app): extract ChainProgressBar from QuickInsertView`.
+
 ## Task 13 (PR 13) — App: Runs tab, read-only (flagged) (R6, R9, R13, R15)
 
-**Prerequisite:** PR 12.
+**Prerequisite:** PRs 12 and 12a.
 
 **Files:**
 - Modify: `Sources/PromptBoardApp/Overlay/QuickInsertModel.swift:14` (`Tab` adds `runs`), `:36-40` (`runStore`, `init(store:runStore:)`, `selectedRunID`, `expandedRunID`), `:73-75` (`switchTab` cycles prompts → clipboard → runs, runs only when the flag is on), `:86-95` (`reset`)
@@ -662,9 +689,9 @@ var selectedRunID: UUID?
 var expandedRunID: UUID?
 init(store: LibraryStore, runStore: RunStore)
 // RunsTabView(model: QuickInsertModel)
-// Row: identity mark (seat color + RunPresentation.identitySymbol, badge number when run.badge != nil),
+// Row: identity mark (RunShapes.swift maps `Run.Seat` to violet/teal/amber/coral/pink for L, l, C, r, R and `Run.Register` to `triangle.fill` (high) / `circle` (low); badge number when run.badge != nil),
 //      chainTitle, folder last component, RunShapeView(RunPresentation.shape(for: run)), lastNote.
-// Expanded: lit path via progressBar(ChainProgressView(runSteps:)) (move QuickInsertView.progressBar:403 to an internal free view),
+// Expanded: lit path via ChainProgressBar(progress: ChainProgressView(runSteps:)) (the view extracted in PR 12a),
 //      each step's shape + text + note, output in a monospaced scroll box, links list.
 // Empty state: "No runs yet".
 ```
@@ -696,9 +723,9 @@ func toggleExpandedRun()
 func primaryRunAction()          // needs_you → continue with continueNote; failed → retry; else toggle expand
 func skipSelectedRun()
 func requestEndSelectedRun()     // first call sets confirmingEndRunID, second call ends
-func openLink(_ link: String)    // "/…" → NSWorkspace.open(fileURL); else NSWorkspace.open(URL)
+func openLink(_ link: String)    // calls RunPresentation.isOpenableLink; opens http/https as URL, "/…" as fileURL; otherwise nothing opens
 ```
-SF Symbols: continue `play.fill`, retry `arrow.clockwise`, skip `forward.end.fill`, end `stop.fill`, open link `arrow.up.right.square`, edit `pencil` (Task 15). Each button has `.help` and `.accessibilityLabel`. Keys in the runs tab: ↑/↓ select, →/← expand/collapse, ⏎ primary action, ⌘K skip, ⌘. end (second ⌘. or ⏎ confirms, esc cancels), ⌘O open the first link, ⇥ next tab. A needs-you row shows the note field "note (optional)"; ⏎ sends it.
+SF Symbols: continue `play.fill`, retry `arrow.clockwise`, skip `forward.end.fill`, end `stop.fill`, open link `arrow.up.right.square`, edit `pencil` (Task 15). Each button has `.help` and `.accessibilityLabel`. Keys in the runs tab: ↑/↓ select, ⏎ primary action, ⌘K skip, ⌘. end (a second ⌘. or ⏎ confirms, esc cancels), ⇥ next tab. Open link and expand are buttons only. A needs-you row shows the note field "note (optional)"; ⏎ sends it.
 
 Debug hook `com.arya.PromptBoard.debug.runAction`, object `"<continue|retry|skip|end>|<row index>|<note>"`; logs `PromptBoardDebug runAction <action> run=<chainTitle> -> status=<status> error=<msg|nil>`.
 
@@ -763,7 +790,7 @@ Debug hook `com.arya.PromptBoard.debug.runSaveBack`, object `"<row>|<back|new|di
 **Files:**
 - Modify: `Sources/PromptBoardApp/StatusItemController.swift:18-22` (badge variant)
 - Create: `Sources/PromptBoardApp/RunAlertNotifier.swift`
-- Modify: `Sources/PromptBoardApp/AppDelegate.swift:26-34` (wire `runStore.onReload` → badge + notifier, flag on only)
+- Modify: `Sources/PromptBoardApp/AppDelegate.swift:26-34` (wire `runStore.onReload` → badge via `RunPresentation.alertCount(in:)` + notifier, flag on only)
 - Modify: `Sources/PromptBoardApp/Overlay/QuickInsertView.swift:150-157` (chain row: `"N running"` capsule from `runStore.runningCount(chainID:)` when > 0)
 
 **Interfaces:**
@@ -772,8 +799,9 @@ Debug hook `com.arya.PromptBoard.debug.runSaveBack`, object `"<row>|<back|new|di
 func setAlertCount(_ count: Int)
 // 0 → squareLength, title "", accessibility "PromptBoard"
 // n → variableLength, title " \(n)", imagePosition .imageLeading, accessibility "PromptBoard, \(n) runs need you"
-@MainActor final class RunAlertNotifier {
-    init()                                  // requests UNUserNotificationCenter authorization once, only when Bundle.main.bundleIdentifier != nil
+@MainActor final class RunAlertNotifier: NSObject, UNUserNotificationCenterDelegate {
+    init()                                  // sets itself as UNUserNotificationCenter delegate and requests authorization once, only when Bundle.main.bundleIdentifier != nil; denied authorization is a silent no-op
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions   // returns [.banner]: the app is a menu bar app, so macOS would otherwise suppress the banner while it is frontmost
     func post(_ alerts: [RunAlert])         // bundled: UNNotificationRequest(identifier: runID + kind); unbundled: NSLog "PromptBoardDebug banner <kind> <title> · <body>"
 }
 ```
@@ -801,7 +829,7 @@ func setAlertCount(_ count: Int)
 
 **Files:**
 - Delete: `Sources/PromptBoardKit/LiveRunsFlag.swift`; remove every `LiveRunsFlag.isEnabled` check
-- Modify: `Sources/PromptBoardApp/Overlay/QuickInsertModel.swift:126-156` (`.chain` arm: copy `RunService.instruction(forChainTitle:)` to `NSPasteboard.general`, set `copiedRunInstruction = true`, return nil), delete `pasteNext(for:)` `:158-169` (spec R4: paste-next is removed for chains)
+- Modify: `Sources/PromptBoardApp/Overlay/QuickInsertModel.swift:126-156` (`.chain` arm: copy `RunService.instruction(forChainTitle:)` to `NSPasteboard.general`, return nil), delete `pasteNext(for:)` `:158-169` (spec R4: paste-next is removed for chains)
 - Modify: `Sources/PromptBoardApp/DebugHooks.swift:322-343` (`chainRowEnter` logs `copied=<instruction>` instead of progress)
 - Modify: `Sources/PromptBoardCLI/MCPCommand.swift` (run tools always listed)
 - Modify: `README.md` (Live runs section: the 5 tools, `Runs/` path, the instruction text, the Runs tab keys)
