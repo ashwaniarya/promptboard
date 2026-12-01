@@ -23,7 +23,7 @@ public enum RunSaveBack {
         func label(_ step: Chain.Step) -> String {
             switch step {
             case .linked(let promptID): titles[promptID] ?? "missing"
-            case .custom(let text): text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+            case .custom(let text): text
             }
         }
         let old = chain.steps.map(label)

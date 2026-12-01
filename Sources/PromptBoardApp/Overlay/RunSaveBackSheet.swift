@@ -34,16 +34,16 @@ struct RunSaveBackSheet: View {
     @ViewBuilder
     private func diffRow(_ line: RunSaveBack.DiffLine) -> some View {
         switch line {
-        case .same(let text): label("circle", text, .secondary)
-        case .added(let text): label("plus", text, .green)
-        case .removed(let text): label("minus", text, RunColors.failed)
+        case .same(let text): label("circle", text, .secondary, lineLimit: 1)
+        case .added(let text): label("plus", text, .green, lineLimit: nil)
+        case .removed(let text): label("minus", text, RunColors.failed, lineLimit: nil)
         }
     }
 
-    private func label(_ symbol: String, _ text: String, _ color: Color) -> some View {
-        HStack(spacing: 6) {
+    private func label(_ symbol: String, _ text: String, _ color: Color, lineLimit: Int?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: symbol).font(.system(size: 9, weight: .bold)).frame(width: 12)
-            Text(text).font(.system(size: 11)).lineLimit(1)
+            Text(text).font(.system(size: 11)).lineLimit(lineLimit).fixedSize(horizontal: false, vertical: lineLimit == nil)
         }
         .foregroundStyle(color)
     }
