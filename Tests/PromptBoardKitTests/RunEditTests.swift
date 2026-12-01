@@ -23,7 +23,7 @@ struct RunEditTests {
     @Test func editLimitsEnforced() throws {
         let fixture = try RunStepFixture()
         let id = try fixture.start()
-        for edit in [StepEdit.update(step: 99, version: 1, text: "x", repeatMax: nil), .remove(step: -1, version: 1)] {
+        for edit in [StepEdit.update(step: UUID(), version: 1, text: "x", repeatMax: nil), .remove(step: UUID(), version: 1)] {
             #expect(throws: (any Error).self) {
                 do { _ = try fixture.service.editSteps(runID: id, edits: [edit], origin: .agent) }
                 catch let error as RunError { #expect(error.isInvalidParams); throw error }
@@ -53,24 +53,35 @@ struct RunEditTests {
     @Test func staleVersionRejected() throws {
         let fixture = try RunStepFixture()
         let id = try fixture.start()
-        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: 2, version: 1, text: "a", repeatMax: nil)], origin: .user)
+        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: try fixture.stepID(id, 2), version: 1, text: "a", repeatMax: nil)], origin: .user)
         #expect(throws: RunError.stepChanged) {
-            try fixture.service.editSteps(runID: id, edits: [.update(step: 2, version: 1, text: "b", repeatMax: nil)], origin: .user)
+            try fixture.service.editSteps(runID: id, edits: [.update(step: try fixture.stepID(id, 2), version: 1, text: "b", repeatMax: nil)], origin: .user)
         }
         #expect(RunError.stepChanged.message == "step changed, reload")
+    }
+
+    @Test func editAfterInsertHitsTheStepThatWasRead() throws {
+        let fixture = try RunStepFixture()
+        let id = try fixture.start()
+        let reviewID = try fixture.stepID(id, 1)
+        _ = try fixture.service.editSteps(runID: id, edits: [.add(at: 1, text: "lint", repeatMax: nil)], origin: .user)
+        let steps = try fixture.service.editSteps(
+            runID: id, edits: [.update(step: reviewID, version: 1, text: "review twice", repeatMax: nil)], origin: .agent
+        )
+        #expect(steps.map(\.text) == ["Write the spec", "lint", "review twice", "deploy"])
     }
 
     @Test func removeLockedStepRejected() throws {
         let fixture = try RunStepFixture()
         let id = try fixture.start()
         #expect(throws: RunError.lockedStepRemoval) {
-            try fixture.service.editSteps(runID: id, edits: [.remove(step: 0, version: 1)], origin: .user)
+            try fixture.service.editSteps(runID: id, edits: [.remove(step: try fixture.stepID(id, 0), version: 1)], origin: .user)
         }
         _ = try mark(fixture, id, step: 0, .done)
         #expect(throws: RunError.lockedStepRemoval) {
-            try fixture.service.editSteps(runID: id, edits: [.remove(step: 0, version: 1)], origin: .user)
+            try fixture.service.editSteps(runID: id, edits: [.remove(step: try fixture.stepID(id, 0), version: 1)], origin: .user)
         }
-        let steps = try fixture.service.editSteps(runID: id, edits: [.remove(step: 2, version: 1)], origin: .user)
+        let steps = try fixture.service.editSteps(runID: id, edits: [.remove(step: try fixture.stepID(id, 2), version: 1)], origin: .user)
         #expect(steps.count == 2)
     }
 
@@ -81,7 +92,7 @@ struct RunEditTests {
         #expect(throws: RunError.lockedStepRemoval) {
             try fixture.service.editSteps(
                 runID: id,
-                edits: [.update(step: 2, version: 1, text: "x", repeatMax: nil), .remove(step: 0, version: 1)],
+                edits: [.update(step: try fixture.stepID(id, 2), version: 1, text: "x", repeatMax: nil), .remove(step: try fixture.stepID(id, 0), version: 1)],
                 origin: .user
             )
         }
@@ -94,7 +105,7 @@ struct RunEditTests {
         let fixture = try RunStepFixture()
         let id = try fixture.start()
         _ = try fixture.service.editSteps(
-            runID: id, edits: [.update(step: 0, version: 1, text: "Write the short spec", repeatMax: nil)], origin: .user
+            runID: id, edits: [.update(step: try fixture.stepID(id, 0), version: 1, text: "Write the short spec", repeatMax: nil)], origin: .user
         )
         #expect(try mark(fixture, id, step: 0, .done, note: "a") == .reread)
     }
@@ -104,19 +115,19 @@ struct RunEditTests {
         let id = try fixture.start()
         _ = try fixture.service.nextStep(runID: id)
         _ = try fixture.service.editSteps(
-            runID: id, edits: [.update(step: 0, version: 1, text: "Write the short spec", repeatMax: nil)], origin: .user
+            runID: id, edits: [.update(step: try fixture.stepID(id, 0), version: 1, text: "Write the short spec", repeatMax: nil)], origin: .user
         )
         #expect(try mark(fixture, id, step: 0, .done, note: "a") == .reread)
         #expect(try fixture.runs.run(id: id).steps[0].status == .running)
-        #expect(try mark(fixture, id, step: 0, .done, note: "a") == .step(index: 1, text: "review it", version: 1, repeatMax: nil, userNote: nil))
+        #expect(try mark(fixture, id, step: 0, .done, note: "a") == .step(id: try fixture.stepID(id, 1), index: 1, text: "review it", version: 1, repeatMax: nil, userNote: nil))
     }
 
     @Test func editingLinkedStepMarksTextEdited() throws {
         let fixture = try RunStepFixture()
         let id = try fixture.start()
-        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: 0, version: 1, text: nil, repeatMax: 2)], origin: .user)
+        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: try fixture.stepID(id, 0), version: 1, text: nil, repeatMax: 2)], origin: .user)
         #expect(try fixture.runs.run(id: id).steps[0].textEdited == false)
-        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: 0, version: 2, text: "Write the short spec", repeatMax: nil)], origin: .user)
+        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: try fixture.stepID(id, 0), version: 2, text: "Write the short spec", repeatMax: nil)], origin: .user)
         let step = try fixture.runs.run(id: id).steps[0]
         #expect(step.textEdited)
         #expect(step.repeatMax == 2)
@@ -126,9 +137,9 @@ struct RunEditTests {
     @Test func updateWithZeroRepeatMaxClearsRepeat() throws {
         let fixture = try RunStepFixture()
         let id = try fixture.start()
-        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: 0, version: 1, text: nil, repeatMax: 3)], origin: .user)
+        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: try fixture.stepID(id, 0), version: 1, text: nil, repeatMax: 3)], origin: .user)
         #expect(try fixture.runs.run(id: id).steps[0].repeatMax == 3)
-        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: 0, version: 2, text: nil, repeatMax: 0)], origin: .user)
+        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: try fixture.stepID(id, 0), version: 2, text: nil, repeatMax: 0)], origin: .user)
         #expect(try fixture.runs.run(id: id).steps[0].repeatMax == nil)
     }
 
@@ -137,7 +148,7 @@ struct RunEditTests {
         let id = try fixture.start()
         _ = try mark(fixture, id, step: 0, .needsYou)
         try fixture.service.continueRun(runID: id, note: "use main")
-        #expect(try fixture.service.nextStep(runID: id) == .step(index: 0, text: "Write the spec", version: 1, repeatMax: nil, userNote: "use main"))
+        #expect(try fixture.service.nextStep(runID: id) == .step(id: try fixture.stepID(id, 0), index: 0, text: "Write the spec", version: 1, repeatMax: nil, userNote: "use main"))
         #expect(try fixture.runs.run(id: id).status == .running)
     }
 
@@ -146,7 +157,7 @@ struct RunEditTests {
         let id = try fixture.start()
         _ = try mark(fixture, id, step: 0, .failed)
         try fixture.service.retryStep(runID: id)
-        guard case .step(let retried, _, _, _, _) = try fixture.service.nextStep(runID: id) else {
+        guard case .step(_, let retried, _, _, _, _) = try fixture.service.nextStep(runID: id) else {
             Issue.record("expected step")
             return
         }
@@ -154,7 +165,7 @@ struct RunEditTests {
         _ = try mark(fixture, id, step: 0, .failed)
         try fixture.service.skipStep(runID: id)
         #expect(try fixture.runs.run(id: id).steps[0].status == .skipped)
-        guard case .step(let next, _, _, _, _) = try fixture.service.nextStep(runID: id) else {
+        guard case .step(_, let next, _, _, _, _) = try fixture.service.nextStep(runID: id) else {
             Issue.record("expected step")
             return
         }
@@ -189,8 +200,8 @@ struct RunEditTests {
         let before = try Data(contentsOf: try #require(chainFileURL(fixture)))
         let id = try fixture.start()
         _ = try fixture.service.editSteps(runID: id, edits: [.add(at: nil, text: "a", repeatMax: nil)], origin: .agent)
-        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: 1, version: 1, text: "b", repeatMax: nil)], origin: .user)
-        _ = try fixture.service.editSteps(runID: id, edits: [.remove(step: 3, version: 1)], origin: .user)
+        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: try fixture.stepID(id, 1), version: 1, text: "b", repeatMax: nil)], origin: .user)
+        _ = try fixture.service.editSteps(runID: id, edits: [.remove(step: try fixture.stepID(id, 3), version: 1)], origin: .user)
         _ = try mark(fixture, id, step: 0, .failed)
         try fixture.service.skipStep(runID: id)
         try fixture.service.endRunByUser(runID: id)

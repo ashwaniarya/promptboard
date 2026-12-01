@@ -25,6 +25,18 @@ struct RunModelTests {
         #expect(try CanonicalJSON.makeDecoder().decode(Run.self, from: data) == run)
     }
 
+    @Test func stepWithoutIDDecodesWithStableID() throws {
+        let data = try CanonicalJSON.makeEncoder().encode(makeRun())
+        var object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var steps = try #require(object["steps"] as? [[String: Any]])
+        steps[0]["id"] = nil
+        object["steps"] = steps
+        let legacy = try JSONSerialization.data(withJSONObject: object)
+        let first = try CanonicalJSON.makeDecoder().decode(Run.self, from: legacy)
+        let second = try CanonicalJSON.makeDecoder().decode(Run.self, from: legacy)
+        #expect(first.steps[0].id == second.steps[0].id)
+    }
+
     @Test func noteRules() throws {
         #expect(throws: RunError.invalidParams("mark_step requires note")) { try RunReport.validatedNote(nil) }
         #expect(throws: RunError.invalidParams("mark_step requires note")) { try RunReport.validatedNote("  ") }
