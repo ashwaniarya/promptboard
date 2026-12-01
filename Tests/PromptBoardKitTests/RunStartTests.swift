@@ -99,6 +99,19 @@ struct RunStartTests {
         #expect(!RunSaveBack.differs(run, from: chain))
     }
 
+    @Test func corruptRunStillCountsAgainstItsSeat() throws {
+        let fixture = try Fixture()
+        _ = try fixture.addShip()
+        let now = Date(timeIntervalSince1970: 1_000)
+        let registry = SeatRegistry(seats: Run.Seat.allCases.map { SeatRegistry.Entry(seat: $0, repoRoot: "/r/\($0.rawValue)", lastUsedAt: now) })
+        try FileManager.default.createDirectory(at: fixture.runs.runsDirectoryURL, withIntermediateDirectories: true)
+        try CanonicalJSON.makeEncoder().encode(registry).write(to: fixture.runs.runsDirectoryURL.appendingPathComponent("seats.json"))
+        try Data(#"{"seat":"L","status":"running"}"#.utf8)
+            .write(to: fixture.runs.runsDirectoryURL.appendingPathComponent("\(UUID().uuidString).json"))
+        let started = try fixture.service.startRun(chain: "ship", folder: fixture.projectFolder.path)
+        #expect(started.seat == .left)
+    }
+
     @Test func ambiguousAndMissingNames() throws {
         let fixture = try Fixture()
         _ = try fixture.addShip()

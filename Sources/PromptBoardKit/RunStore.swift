@@ -5,6 +5,7 @@ import Observation
 @Observable
 public final class RunStore {
     public private(set) var runs: [Run] = []
+    public private(set) var corruptRunFiles: [URL] = []
     @ObservationIgnored public var onReload: (([Run], [RunAlert]) -> Void)?
 
     @ObservationIgnored private let repository: RunRepository
@@ -15,15 +16,26 @@ public final class RunStore {
     public init(library: LibraryRepository) {
         repository = RunRepository(directoryURL: library.directoryURL)
         service = RunService(library: library, runs: repository)
-        runs = RunPresentation.urgencySorted(repository.list())
+        let found = repository.scan()
+        runs = RunPresentation.urgencySorted(found.runs)
+        noteCorrupt(found.corrupt)
     }
 
     public func reload() {
         let previous = runs
-        let current = RunPresentation.urgencySorted(repository.list())
+        let found = repository.scan()
+        noteCorrupt(found.corrupt)
+        let current = RunPresentation.urgencySorted(found.runs)
         guard current != previous else { return }
         runs = current
         onReload?(current, RunAlerts.newAlerts(previous: previous, current: current))
+    }
+
+    private func noteCorrupt(_ files: [URL]) {
+        let sorted = files.sorted { $0.path < $1.path }
+        guard sorted != corruptRunFiles else { return }
+        for file in Set(sorted).subtracting(corruptRunFiles) { NSLog("PromptBoard: unreadable run file %@", file.path) }
+        corruptRunFiles = sorted
     }
 
     public func startWatching() {

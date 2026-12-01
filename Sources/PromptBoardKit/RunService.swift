@@ -57,10 +57,8 @@ public struct RunService: Sendable {
         steps[first].agentReadVersion = steps[first].version
 
         let repoRoot = RepoRoot.resolve(folder: folderURL).path
-        let run = try runs.create { registry, liveRuns in
-            var liveRunCount: [Run.Seat: Int] = [:]
-            for live in liveRuns { liveRunCount[live.seat, default: 0] += 1 }
-            let claim = registry.claim(repoRoot: repoRoot, liveRunCount: liveRunCount, now: startedAt)
+        let run = try runs.create { registry, liveRuns, seatLoad in
+            let claim = registry.claim(repoRoot: repoRoot, liveRunCount: seatLoad, now: startedAt)
             let ordinal = liveRuns.filter { $0.repoRoot == repoRoot }.count + 1
             return Run(
                 id: UUID(), chainId: chain.id, chainTitle: chain.title, folder: folder, repoRoot: repoRoot,

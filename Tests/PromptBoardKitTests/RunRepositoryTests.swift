@@ -40,7 +40,7 @@ struct RunRepositoryTests {
 
     @Test func createWritesRunAndSeats() throws {
         let repository = RunRepository(directoryURL: temporaryDirectory())
-        let created = try repository.create { _, _ in makeRun() }
+        let created = try repository.create { _, _, _ in makeRun() }
         let files = FileManager.default.fileExists(atPath: repository.runsDirectoryURL.appendingPathComponent("\(created.id.uuidString).json").path)
         #expect(files)
         #expect(FileManager.default.fileExists(atPath: repository.runsDirectoryURL.appendingPathComponent("seats.json").path))
@@ -49,7 +49,7 @@ struct RunRepositoryTests {
 
     @Test func corruptAndTempFilesAreSkipped() throws {
         let repository = RunRepository(directoryURL: temporaryDirectory())
-        let good = try repository.create { _, _ in makeRun() }
+        let good = try repository.create { _, _, _ in makeRun() }
         try Data("{oops".utf8).write(to: repository.runsDirectoryURL.appendingPathComponent("\(UUID().uuidString).json"))
         try Data("x".utf8).write(to: repository.runsDirectoryURL.appendingPathComponent(".dat.nosync1.tmp"))
         #expect(repository.list() == [good])
@@ -57,17 +57,27 @@ struct RunRepositoryTests {
 
     @Test func updateOnCorruptRunThrowsAndKeepsBytes() throws {
         let repository = RunRepository(directoryURL: temporaryDirectory())
-        _ = try repository.create { _, _ in makeRun() }
+        _ = try repository.create { _, _, _ in makeRun() }
         let corruptID = UUID()
         let corruptURL = repository.runsDirectoryURL.appendingPathComponent("\(corruptID.uuidString).json")
         try Data("{oops".utf8).write(to: corruptURL)
-        #expect(throws: RunError.runNotFound) { try repository.update(id: corruptID) { _ in } }
+        #expect(throws: RunError.corruptRun) { try repository.update(id: corruptID) { _ in } }
         #expect(try Data(contentsOf: corruptURL) == Data("{oops".utf8))
+    }
+
+    @Test func outOfRangeCurrentStepIsCorrupt() throws {
+        let repository = RunRepository(directoryURL: temporaryDirectory())
+        var broken = makeRun()
+        broken.currentStep = 5
+        _ = try repository.create { _, _, _ in broken }
+        #expect(throws: RunError.corruptRun) { try repository.run(id: broken.id) }
+        #expect(repository.list().isEmpty)
+        #expect(repository.scan().corrupt.map(\.lastPathComponent) == ["\(broken.id.uuidString).json"])
     }
 
     @Test func concurrentUpdatesNeverLoseWrites() throws {
         let repository = RunRepository(directoryURL: temporaryDirectory())
-        let created = try repository.create { _, _ in makeRun() }
+        let created = try repository.create { _, _, _ in makeRun() }
         DispatchQueue.concurrentPerform(iterations: 50) { _ in
             _ = try? repository.update(id: created.id) { $0.steps[0].passes += 1 }
         }
@@ -76,7 +86,7 @@ struct RunRepositoryTests {
 
     @Test func throwingChangeWritesNothing() throws {
         let repository = RunRepository(directoryURL: temporaryDirectory())
-        let created = try repository.create { _, _ in makeRun() }
+        let created = try repository.create { _, _, _ in makeRun() }
         #expect(throws: RunError.notWaiting) {
             try repository.update(id: created.id) { run in
                 run.currentStep = 5
@@ -92,7 +102,7 @@ struct RunRepositoryTests {
         try library.addPrompt(title: "P", content: "body")
         let before = try snapshot(of: library.libraryURL)
         let repository = RunRepository(directoryURL: tmp)
-        let created = try repository.create { _, _ in makeRun() }
+        let created = try repository.create { _, _, _ in makeRun() }
         for _ in 0..<3 { try repository.update(id: created.id) { $0.steps[0].passes += 1 } }
         #expect(try snapshot(of: library.libraryURL) == before)
     }
