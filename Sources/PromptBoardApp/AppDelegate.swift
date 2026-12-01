@@ -21,7 +21,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         libraryStore.startWatchingForExternalChanges()
         appState = AppState(store: libraryStore)
         overlayController = OverlayController(appState: appState)
-        quickInsertController = QuickInsertController(store: libraryStore)
+        let runStore = RunStore(library: LibraryRepository(directoryURL: dataDirectoryURL, syncTargets: .systemDefault()))
+        if LiveRunsFlag.isEnabled { runStore.startWatching() }
+        quickInsertController = QuickInsertController(store: libraryStore, runStore: runStore)
 
         statusItemController = StatusItemController(
             onOpen: { [weak self] in

@@ -9,9 +9,10 @@ import PromptBoardKit
 @Observable
 final class QuickInsertModel {
     private let store: LibraryStore
+    let runStore: RunStore
     private let maxResults = 8
 
-    enum Tab: String { case prompts, clipboard }
+    enum Tab: String { case prompts, clipboard, runs }
 
     var query = "" {
         didSet {
@@ -34,9 +35,12 @@ final class QuickInsertModel {
     private(set) var promptSaveError: String?
     // chain-state.json is not observable; bumping this redraws rows that read progress.
     private var progressRevision = 0
+    var selectedRunID: UUID?
+    var expandedRunID: UUID?
 
-    init(store: LibraryStore) {
+    init(store: LibraryStore, runStore: RunStore) {
         self.store = store
+        self.runStore = runStore
     }
 
     var results: [LibraryEntry] {
@@ -47,10 +51,22 @@ final class QuickInsertModel {
         Array(clipboardHistory.matches(query).prefix(maxResults))
     }
 
-    var visibleCount: Int { tab == .prompts ? results.count : clipboardResults.count }
+    var visibleCount: Int {
+        switch tab {
+        case .prompts: results.count
+        case .clipboard: clipboardResults.count
+        case .runs: runStore.runs.count
+        }
+    }
 
     // The prompts tab ends with "New chain" and "New prompt" rows past the results.
-    private var navigableCount: Int { tab == .prompts ? results.count + 2 : clipboardResults.count }
+    private var navigableCount: Int {
+        switch tab {
+        case .prompts: results.count + 2
+        case .clipboard: clipboardResults.count
+        case .runs: 0
+        }
+    }
 
     var isNewChainRowSelected: Bool { tab == .prompts && stepList == nil && selectedIndex == results.count }
 
@@ -71,7 +87,16 @@ final class QuickInsertModel {
     }
 
     func switchTab() {
-        tab = tab == .prompts ? .clipboard : .prompts
+        switch tab {
+        case .prompts: tab = .clipboard
+        case .clipboard: tab = LiveRunsFlag.isEnabled ? .runs : .prompts
+        case .runs: tab = .prompts
+        }
+    }
+
+    func toggleExpandedRun() {
+        guard let selectedRunID else { return }
+        expandedRunID = expandedRunID == selectedRunID ? nil : selectedRunID
     }
 
     func stepList(for chain: Chain) -> ChainStepList {
@@ -87,6 +112,8 @@ final class QuickInsertModel {
         query = ""
         tab = .prompts
         selectedIndex = 0
+        selectedRunID = nil
+        expandedRunID = nil
         stepList = nil
         chainDraft = nil
         chainSaveError = nil
