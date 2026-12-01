@@ -22,6 +22,21 @@ public struct ChainProgressView: Equatable, Sendable {
         self.init(stepList: ChainStepList(chain: chain, prompts: prompts, progressIndex: progressIndex))
     }
 
+    public init(runSteps: [Run.Step]) {
+        let currentIndex = runSteps.firstIndex { $0.status != .done && $0.status != .skipped }
+        self.currentIndex = currentIndex
+        segments = runSteps.indices.map { index in
+            guard let currentIndex else { return .done }
+            if index < currentIndex { return .done }
+            return index == currentIndex ? .current : .upcoming
+        }
+        rowTags = runSteps.indices.map { index in
+            if index == currentIndex { return .now }
+            return runSteps[index].promptID == nil ? .custom : .linked
+        }
+        nextPreview = nil
+    }
+
     public init(stepList: ChainStepList) {
         // From stored progress, not selectedIndex: arrow picks move only the highlight.
         let currentIndex = stepList.rows.indices.first { index in
