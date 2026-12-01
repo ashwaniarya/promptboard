@@ -87,8 +87,10 @@ enum RunToolbox {
                     throw RunError.invalidParams("status must be done, again, failed or needs_you")
                 }
                 let reply = try service.markStep(
-                    runID: id, step: step, status: status, note: arguments["note"] as? String,
-                    output: arguments["output"] as? String, links: arguments["links"] as? [String] ?? []
+                    runID: id, step: step, status: status,
+                    note: try RunReport.optionalArgument("note", in: arguments, as: String.self, expected: "a string"),
+                    output: try RunReport.optionalArgument("output", in: arguments, as: String.self, expected: "a string"),
+                    links: try RunReport.optionalArgument("links", in: arguments, as: [String].self, expected: "a list of strings") ?? []
                 )
                 return .success(payload: payload(for: reply))
             case "edit_steps":
@@ -100,7 +102,8 @@ enum RunToolbox {
                 guard let rawOutcome = arguments["outcome"] as? String, let outcome = Run.Outcome(rawValue: rawOutcome) else {
                     throw RunError.invalidParams("outcome must be complete or aborted")
                 }
-                try service.endRun(runID: id, outcome: outcome, note: arguments["note"] as? String)
+                let note = try RunReport.optionalArgument("note", in: arguments, as: String.self, expected: "a string")
+                try service.endRun(runID: id, outcome: outcome, note: note)
                 return .success(payload: ["ended": true])
             default:
                 return nil

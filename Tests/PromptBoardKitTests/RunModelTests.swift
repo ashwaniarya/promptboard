@@ -37,6 +37,19 @@ struct RunModelTests {
         #expect(first.steps[0].id == second.steps[0].id)
     }
 
+    @Test func optionalArgumentRejectsWrongType() throws {
+        let arguments: [String: Any] = ["note": "ok", "output": 7, "links": ["/a", 3], "empty": NSNull()]
+        #expect(try RunReport.optionalArgument("note", in: arguments, as: String.self, expected: "a string") == "ok")
+        #expect(try RunReport.optionalArgument("missing", in: arguments, as: String.self, expected: "a string") == nil)
+        #expect(try RunReport.optionalArgument("empty", in: arguments, as: String.self, expected: "a string") == nil)
+        #expect(throws: RunError.invalidParams("output must be a string")) {
+            try RunReport.optionalArgument("output", in: arguments, as: String.self, expected: "a string")
+        }
+        #expect(throws: RunError.invalidParams("links must be a list of strings")) {
+            try RunReport.optionalArgument("links", in: arguments, as: [String].self, expected: "a list of strings")
+        }
+    }
+
     @Test func noteRules() throws {
         #expect(throws: RunError.invalidParams("mark_step requires note")) { try RunReport.validatedNote(nil) }
         #expect(throws: RunError.invalidParams("mark_step requires note")) { try RunReport.validatedNote("  ") }

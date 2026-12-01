@@ -144,6 +144,14 @@ public enum RunReport {
         return note
     }
 
+    public static func optionalArgument<Value>(
+        _ key: String, in arguments: [String: Any], as type: Value.Type, expected: String
+    ) throws -> Value? {
+        guard let raw = arguments[key], !(raw is NSNull) else { return nil }
+        guard let value = raw as? Value else { throw RunError.invalidParams("\(key) must be \(expected)") }
+        return value
+    }
+
     public static func keptOutput(_ output: String?) -> String? {
         guard let output else { return nil }
         let bytes = Array(output.utf8.suffix(outputByteLimit))
