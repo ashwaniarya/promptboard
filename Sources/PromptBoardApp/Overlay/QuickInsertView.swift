@@ -55,7 +55,7 @@ struct QuickInsertView: View {
         HStack(spacing: 4) {
             tabButton("Prompts", tab: .prompts)
             tabButton("Clipboard", tab: .clipboard)
-            if LiveRunsFlag.isEnabled { tabButton("Runs", tab: .runs) }
+            tabButton("Runs", tab: .runs)
             Spacer()
         }
         .padding(.horizontal, 12).padding(.bottom, 8)
@@ -155,7 +155,7 @@ struct QuickInsertView: View {
                 HStack(spacing: 6) {
                     Text(entry.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
                     if case .chain(let chain) = entry {
-                        if LiveRunsFlag.isEnabled, case let running = model.runStore.runningCount(chainID: chain.id), running > 0 {
+                        if case let running = model.runStore.runningCount(chainID: chain.id), running > 0 {
                             Text("\(running) running")
                                 .font(.system(size: 9, weight: .semibold))
                                 .foregroundStyle(.green)
@@ -362,7 +362,7 @@ struct QuickInsertView: View {
                 .textFieldStyle(.plain).font(.system(size: 13)).lineLimit(1...4)
             }
             Spacer(minLength: 6)
-            if LiveRunsFlag.isEnabled { repeatMenu(index: index) }
+            repeatMenu(index: index)
             // Zero spacing: a click in a gap between controls would fall through to the row's tap and only select it.
             HStack(spacing: 0) {
                 stepControl("arrow.up", index: index, help: "Move up (⌥↑)", hidden: index == 0) { $0.moveSelectedStep(by: -1) }

@@ -47,6 +47,14 @@ A chain is an ordered list of steps you paste one at a time. Make one from the b
 - **⌥/ flow.** Pick a chain in the quick-insert popup → its numbered step list opens on the next step. **⏎** pastes that step and advances; **↑↓** jumps to another step. After the last step the list says *done* and **⏎** restarts. **Esc** goes back to the results.
 - **Progress** lives in `~/Library/Application Support/PromptBoard/chain-state.json` (`{"<chain-uuid>": nextStepIndex}`), outside `Library/`, so running a chain never touches your library files. Deleted chains are pruned at launch.
 
+## Live runs
+
+Pick a chain in the quick-insert popup and press **⏎**: it copies `Run the PromptBoard chain "<title>" with start_run.` to the clipboard. Paste that into an agent and it drives the chain over MCP.
+
+- **Tools (5).** `start_run` (`chain`, `folder`), `next_step` (`run_id`), `mark_step` (`run_id`, `step`, `status`, `note?`, `output?`, `links?`), `edit_steps` (`run_id`, `ops`), `end_run` (`run_id`, `outcome`).
+- **Where runs live.** One JSON file per run in `<data dir>/Runs/`, outside `Library/`, so a run never touches your library files.
+- **Runs tab.** **⇥** cycles Prompts, Clipboard, Runs. **⏎** continues or retries the selected run (or expands it), **⌘K** skips a failed step, **⌘.** ends the run (press twice to confirm). A run that needs you or failed raises a banner and a menu bar count.
+
 ## Library layout
 
 Everything lives as human-readable files under `~/Library/Application Support/PromptBoard/Library/`:

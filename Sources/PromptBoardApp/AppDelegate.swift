@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appState = AppState(store: libraryStore)
         overlayController = OverlayController(appState: appState)
         let runStore = RunStore(library: LibraryRepository(directoryURL: dataDirectoryURL, syncTargets: .systemDefault()))
-        if LiveRunsFlag.isEnabled { runStore.startWatching() }
+        runStore.startWatching()
         quickInsertController = QuickInsertController(store: libraryStore, runStore: runStore)
 
         statusItemController = StatusItemController(
@@ -36,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         )
 
-        if LiveRunsFlag.isEnabled {
+        do {
             let notifier = RunAlertNotifier()
             runAlertNotifier = notifier
             statusItemController.setAlertCount(RunPresentation.alertCount(in: runStore.runs))

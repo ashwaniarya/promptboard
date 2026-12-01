@@ -64,7 +64,7 @@ final class MCPStdioServer {
     }
 
     private var toolDefinitions: [[String: Any]] {
-        LiveRunsFlag.isEnabled ? PromptToolbox.toolDefinitions + RunToolbox.toolDefinitions : PromptToolbox.toolDefinitions
+        PromptToolbox.toolDefinitions + RunToolbox.toolDefinitions
     }
 
     private func initializeResult(params: [String: Any]) -> [String: Any] {
@@ -85,7 +85,7 @@ final class MCPStdioServer {
         }
         let arguments = params["arguments"] as? [String: Any] ?? [:]
 
-        let runOutcome = LiveRunsFlag.isEnabled ? RunToolbox.call(name: toolName, arguments: arguments, service: runService) : nil
+        let runOutcome = RunToolbox.call(name: toolName, arguments: arguments, service: runService)
         let outcome = runOutcome ?? PromptToolbox.call(name: toolName, arguments: arguments, repository: repository)
         switch outcome {
         case .success(let payload):
