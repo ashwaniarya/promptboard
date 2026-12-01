@@ -43,7 +43,9 @@ final class QuickInsertModel {
             continueNote = ""
         }
     }
-    var expandedRunID: UUID?
+    var expandedRunID: UUID? {
+        didSet { editingStep = nil }
+    }
     var continueNote = ""
     var confirmingEndRunID: UUID?
     var runActionError: String?
@@ -134,6 +136,43 @@ final class QuickInsertModel {
         }
         confirmingEndRunID = nil
         runActionError = runStore.end(run.id)
+    }
+
+    var editingStep: (runID: UUID, index: Int, version: Int)?
+    var editStepText = ""
+    var editStepRepeatMax: Int?
+    var newStepText = ""
+
+    func isLocked(_ step: Run.Step) -> Bool { step.status == .done || step.status == .running }
+
+    func beginEditStep(runID: UUID, index: Int) {
+        guard let step = runStore.runs.first(where: { $0.id == runID })?.steps[safe: index] else { return }
+        editingStep = (runID, index, step.version)
+        editStepText = step.text
+        editStepRepeatMax = step.repeatMax
+        runActionError = nil
+    }
+
+    func cancelEditStep() { editingStep = nil }
+
+    // A stale version means the agent changed the step meanwhile: keep the editor and surface the error.
+    func saveEditedStep(text: String, repeatMax: Int?) {
+        guard let editing = editingStep else { return }
+        let edit = StepEdit.update(step: editing.index, version: editing.version, text: text, repeatMax: repeatMax)
+        runActionError = runStore.editSteps(editing.runID, edits: [edit])
+        if runActionError == nil { editingStep = nil }
+    }
+
+    func addRunStep(text: String) {
+        guard let run = selectedRun, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        runActionError = runStore.editSteps(run.id, edits: [.add(at: nil, text: text, repeatMax: nil)])
+        if runActionError == nil { newStepText = "" }
+    }
+
+    func reloadEditedStep() {
+        runStore.reload()
+        if let editing = editingStep { beginEditStep(runID: editing.runID, index: editing.index) }
+        runActionError = nil
     }
 
     func cancelEndConfirmation() { confirmingEndRunID = nil }
@@ -382,4 +421,8 @@ final class QuickInsertModel {
         }
         progressRevision += 1
     }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

@@ -107,6 +107,19 @@ struct RunsTabView: View {
             ForEach(run.steps, id: \.index) { step in
                 stepRow(step, in: run)
             }
+            if run.isLive {
+                TextField("add a step", text: $model.newStepText)
+                    .textFieldStyle(.plain).font(.system(size: 12))
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(.white.opacity(0.07)))
+                    .onSubmit { model.addRunStep(text: model.newStepText) }
+            }
+            if model.editingStep?.runID == run.id, let error = model.runActionError {
+                HStack(spacing: 6) {
+                    Text(error).font(.system(size: 10)).foregroundStyle(RunColors.failed)
+                    iconButton("arrow.clockwise", help: "Reload step") { model.reloadEditedStep() }
+                }
+            }
             if let output = run.steps.last(where: { $0.output != nil })?.output {
                 ScrollView {
                     Text(output).font(.system(size: 10, design: .monospaced)).textSelection(.enabled)
@@ -133,7 +146,16 @@ struct RunsTabView: View {
         .padding(.horizontal, 12).padding(.bottom, 8)
     }
 
+    @ViewBuilder
     private func stepRow(_ step: Run.Step, in run: Run) -> some View {
+        if model.editingStep?.runID == run.id, model.editingStep?.index == step.index {
+            RunStepEditor(model: model)
+        } else {
+            plainStepRow(step, in: run)
+        }
+    }
+
+    private func plainStepRow(_ step: Run.Step, in run: Run) -> some View {
         HStack(alignment: .top, spacing: 8) {
             RunShapeView(shape: RunPresentation.shape(for: step), color: run.seat.color)
                 .padding(.top, 2)
@@ -145,6 +167,15 @@ struct RunsTabView: View {
                 }
             }
             Spacer(minLength: 0)
+            if run.isLive {
+                if model.isLocked(step) {
+                    Button("Edit anyway") { model.beginEditStep(runID: run.id, index: step.index) }
+                        .buttonStyle(.plain).font(.system(size: 10)).foregroundStyle(.secondary)
+                        .help("This step already ran or is running; the agent re-reads it on its next report")
+                } else if step.status == .pending {
+                    iconButton("pencil", help: "Edit step") { model.beginEditStep(runID: run.id, index: step.index) }
+                }
+            }
         }
     }
 }
