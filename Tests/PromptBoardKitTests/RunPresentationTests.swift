@@ -141,17 +141,23 @@ struct RunPresentationTests {
         #expect(RunPresentation.linkAction(bundle.deletingLastPathComponent().path) == .reveal(bundle.deletingLastPathComponent().resolvingSymlinksInPath()))
     }
 
-    @Test func plainDocumentsOpen() throws {
-        let note = try tempFile("notes.md")
-        #expect(RunPresentation.linkAction(note.path) == .openFile(note.resolvingSymlinksInPath()))
-    }
-
-    @Test func onlyPassiveTextPdfAndImageTypesOpen() throws {
-        for name in ["a.md", "a.txt", "a.json", "a.pdf", "a.png"] {
+    @Test func textOpensInTextEditorAndPdfImagesByExactType() throws {
+        for name in ["a.py", "a.sh", "a.swift", "a.md", "a.txt", "a.json"] {
+            let url = try tempFile(name)
+            #expect(RunPresentation.linkAction(url.path) == .openInTextEditor(url.resolvingSymlinksInPath()), "\(name)")
+        }
+        for name in ["a.pdf", "a.png", "a.jpg", "a.gif", "a.heic"] {
             let url = try tempFile(name)
             #expect(RunPresentation.linkAction(url.path) == .openFile(url.resolvingSymlinksInPath()), "\(name)")
         }
-        for name in ["a.jar", "a.dmg", "a.html", "a.py", "a.zip", "a.webarchive", "noextension"] {
+    }
+
+    @Test func activeOrUnknownTypesAreRevealed() throws {
+        let names = [
+            "a.svg", "a.webloc", "a.terminal", "a.mobileconfig", "a.plist", "a.xml", "a.html", "a.htm", "a.inetloc",
+            "a.fileloc", "a.webarchive", "a.command", "a.tool", "a.pkg", "a.dmg", "a.jar", "a.zip", "noextension",
+        ]
+        for name in names {
             let url = try tempFile(name)
             #expect(RunPresentation.linkAction(url.path) == .reveal(url.resolvingSymlinksInPath()), "\(name)")
         }

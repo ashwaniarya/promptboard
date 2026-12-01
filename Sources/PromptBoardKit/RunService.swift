@@ -23,6 +23,7 @@ public struct RunService: Sendable {
     }
 
     public func startRun(chain name: String, folder: String) throws -> Started {
+        guard folder.hasPrefix("/") else { throw RunError.invalidParams("folder must be an absolute path") }
         let folderURL = URL(fileURLWithPath: folder, isDirectory: true)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: folderURL.path, isDirectory: &isDirectory), isDirectory.boolValue else {

@@ -7,6 +7,11 @@ public enum StepEdit: Equatable, Sendable {
 }
 
 extension RunService {
+    private static func clampedRepeatMax(_ repeatMax: Int?) -> Int? {
+        guard let repeatMax, repeatMax >= 2 else { return nil }
+        return min(repeatMax, 99)
+    }
+
     public func editSteps(runID: UUID, edits: [StepEdit], origin: Run.Step.Origin) throws -> [Run.Step] {
         let stamp = now()
         return try runs.update(id: runID) { run in
@@ -17,14 +22,14 @@ extension RunService {
                 case .add(let position, let text, let repeatMax):
                     let insertAt = min(position ?? run.steps.count, run.steps.count)
                     guard insertAt > run.currentStep else { throw RunError.addBeforeCurrent }
-                    run.steps.insert(Run.Step(index: insertAt, text: text, origin: origin, repeatMax: repeatMax, now: stamp), at: insertAt)
+                    run.steps.insert(Run.Step(index: insertAt, text: text, origin: origin, repeatMax: Self.clampedRepeatMax(repeatMax), now: stamp), at: insertAt)
                 case .update(let step, let version, let text, let repeatMax):
                     let position = try Self.position(of: step, version: version, in: run)
                     if let text, text != run.steps[position].text {
                         run.steps[position].text = text
                         run.steps[position].textEdited = true
                     }
-                    if let repeatMax { run.steps[position].repeatMax = repeatMax }
+                    if let repeatMax = Self.clampedRepeatMax(repeatMax) { run.steps[position].repeatMax = repeatMax }
                     run.steps[position].version += 1
                     run.steps[position].updatedAt = stamp
                 case .remove(let step, let version):
