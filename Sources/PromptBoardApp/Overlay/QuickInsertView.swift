@@ -362,6 +362,7 @@ struct QuickInsertView: View {
                 .textFieldStyle(.plain).font(.system(size: 13)).lineLimit(1...4)
             }
             Spacer(minLength: 6)
+            if LiveRunsFlag.isEnabled { repeatMenu(index: index) }
             // Zero spacing: a click in a gap between controls would fall through to the row's tap and only select it.
             HStack(spacing: 0) {
                 stepControl("arrow.up", index: index, help: "Move up (⌥↑)", hidden: index == 0) { $0.moveSelectedStep(by: -1) }
@@ -374,6 +375,22 @@ struct QuickInsertView: View {
         .background(RoundedRectangle(cornerRadius: 8).fill(selected ? accent.opacity(0.20) : .clear))
         .contentShape(Rectangle())
         .onTapGesture { model.updateChainDraft { $0.selectStep(index) } }
+    }
+
+    private func repeatMenu(index: Int) -> some View {
+        let passes = model.chainDraft?.repeatMax[index]
+        return Menu {
+            Button("Off") { model.updateChainDraft { $0.setRepeatMax(nil, at: index) } }
+            ForEach(2...9, id: \.self) { count in
+                Button("\(count) passes") { model.updateChainDraft { $0.setRepeatMax(count, at: index) } }
+            }
+        } label: {
+            Label(passes.map { "x \($0)" } ?? "", systemImage: "repeat")
+                .font(.system(size: 10)).foregroundStyle(passes == nil ? Color.secondary : accent)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("Repeat this step (passes in total)")
+        .accessibilityLabel("Repeat")
     }
 
     private func stepControl(_ symbol: String, index: Int, help: String, hidden: Bool = false, hoverColor: Color = .white,
