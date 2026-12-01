@@ -215,3 +215,14 @@ struct ChainDraftTests {
         #expect(store.chains.isEmpty)
     }
 }
+
+@Suite struct RepeatMapReindexTests {
+    @Test func swapMovesPassesWithTheirSteps() {
+        #expect(RepeatMap.swapping([0: 3, 2: 5], 0, 1) == [1: 3, 2: 5])
+        #expect(RepeatMap.swapping([0: 3, 1: 4], 0, 1) == [0: 4, 1: 3])
+    }
+
+    @Test func removeDropsOnlyThatStepAndShiftsLater() {
+        #expect(RepeatMap.removing([0: 2, 1: 3, 2: 4], at: 1) == [0: 2, 1: 4])
+    }
+}

@@ -90,6 +90,15 @@ struct RunEditTests {
         #expect(step.version == 1)
     }
 
+    @Test func editBeforeFirstNextStepGivesReread() throws {
+        let fixture = try RunStepFixture()
+        let id = try fixture.start()
+        _ = try fixture.service.editSteps(
+            runID: id, edits: [.update(step: 0, version: 1, text: "Write the short spec", repeatMax: nil)], origin: .user
+        )
+        #expect(try mark(fixture, id, step: 0, .done, note: "a") == .reread)
+    }
+
     @Test func editRunningStepGivesRereadOnce() throws {
         let fixture = try RunStepFixture()
         let id = try fixture.start()
@@ -112,6 +121,15 @@ struct RunEditTests {
         #expect(step.textEdited)
         #expect(step.repeatMax == 2)
         #expect(step.version == 3)
+    }
+
+    @Test func updateWithZeroRepeatMaxClearsRepeat() throws {
+        let fixture = try RunStepFixture()
+        let id = try fixture.start()
+        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: 0, version: 1, text: nil, repeatMax: 3)], origin: .user)
+        #expect(try fixture.runs.run(id: id).steps[0].repeatMax == 3)
+        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: 0, version: 2, text: nil, repeatMax: 0)], origin: .user)
+        #expect(try fixture.runs.run(id: id).steps[0].repeatMax == nil)
     }
 
     @Test func continueCarriesUserNote() throws {

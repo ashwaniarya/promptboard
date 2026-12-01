@@ -92,18 +92,14 @@ public struct ChainDraft: Equatable, Sendable {
     public mutating func moveSelectedStep(by offset: Int) {
         guard let selectedStep, steps.indices.contains(selectedStep + offset) else { return }
         steps.swapAt(selectedStep, selectedStep + offset)
-        let moved = repeatMax[selectedStep]
-        repeatMax[selectedStep] = repeatMax[selectedStep + offset]
-        repeatMax[selectedStep + offset] = moved
+        repeatMax = RepeatMap.swapping(repeatMax, selectedStep, selectedStep + offset)
         self.selectedStep = selectedStep + offset
     }
 
     public mutating func removeSelectedStep() {
         guard let selectedStep else { return }
         steps.remove(at: selectedStep)
-        repeatMax = Dictionary(uniqueKeysWithValues: repeatMax.compactMap { key, value in
-            key == selectedStep ? nil : (key > selectedStep ? key - 1 : key, value)
-        })
+        repeatMax = RepeatMap.removing(repeatMax, at: selectedStep)
         self.selectedStep = steps.isEmpty ? nil : min(selectedStep, steps.count - 1)
     }
 

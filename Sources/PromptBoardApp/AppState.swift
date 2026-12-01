@@ -220,14 +220,14 @@ final class AppState {
     }
 
     @discardableResult
-    func saveChain(title: String, steps: [Chain.Step]) -> Chain? {
+    func saveChain(title: String, steps: [Chain.Step], repeatMax: [Int: Int]? = nil) -> Chain? {
         switch chainEditorMode {
         case .create:
             chainEditorMode = nil
-            return store.addChain(title: title, steps: steps)
+            return store.addChain(title: title, steps: steps, repeatMax: repeatMax ?? [:])
         case .edit(let chain):
             do {
-                try store.updateChain(id: chain.id, title: title, steps: steps)
+                try store.updateChain(id: chain.id, title: title, steps: steps, repeatMax: repeatMax)
             } catch {
                 chainSaveError = "Could not save: this chain was moved or deleted on disk."
                 return nil

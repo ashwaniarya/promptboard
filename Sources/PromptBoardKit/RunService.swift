@@ -52,6 +52,7 @@ public struct RunService: Sendable {
         }
         guard !steps.isEmpty else { throw RunError.emptyChain }
         steps[0].status = .running
+        steps[0].agentReadVersion = steps[0].version
 
         let repoRoot = RepoRoot.resolve(folder: folderURL).path
         let run = try runs.create { registry, liveRuns in
