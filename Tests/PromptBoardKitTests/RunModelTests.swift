@@ -74,6 +74,13 @@ struct RunModelTests {
         #expect(kept.hasSuffix("é"))
     }
 
+    @Test func outputCutInsideScalarDropsThePartialBytes() throws {
+        let kept = try #require(RunReport.keptOutput(String(repeating: "é", count: 3000) + "a🙂"))
+        #expect(!kept.contains("\u{FFFD}"))
+        #expect(kept.utf8.count == 4095)
+        #expect(kept.hasSuffix("éa🙂"))
+    }
+
     @Test func badgeRules() {
         #expect(makeRun(ordinal: 2).badge == nil)
         #expect(makeRun(ordinal: 3).badge == 3)
