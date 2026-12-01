@@ -76,9 +76,27 @@ struct RunStartTests {
         let started = try fixture.service.startRun(chain: "ship", folder: fixture.projectFolder.path)
         #expect(started.steps == ["Write the spec", "review it"])
         let run = try fixture.runs.run(id: started.runID)
-        #expect(run.steps[1].text == "review it")
-        #expect(run.steps[1].repeatMax == 3)
+        #expect(run.steps[1].status == .skipped)
+        #expect(run.steps[2].text == "review it")
+        #expect(run.steps[2].repeatMax == 3)
         #expect(run.steps[0].repeatMax == nil)
+    }
+
+    @Test func saveBackKeepsMissingLinkedSteps() throws {
+        let fixture = try Fixture()
+        let chain = try fixture.library.addChain(
+            title: "ship",
+            steps: [.linked(promptID: UUID()), .linked(promptID: fixture.prompt.id), .custom(text: "review it")],
+            repeatMax: [0: 4, 2: 3]
+        )
+        let started = try fixture.service.startRun(chain: "ship", folder: fixture.projectFolder.path)
+        #expect(started.steps == ["Write the spec", "review it"])
+        let run = try fixture.runs.run(id: started.runID)
+        #expect(run.steps[run.currentStep].text == "Write the spec")
+        let saved = RunSaveBack.chainSteps(from: run)
+        #expect(saved.steps == chain.steps)
+        #expect(saved.repeatMax == chain.repeatMax)
+        #expect(!RunSaveBack.differs(run, from: chain))
     }
 
     @Test func ambiguousAndMissingNames() throws {

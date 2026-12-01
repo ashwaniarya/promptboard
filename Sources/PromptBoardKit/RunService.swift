@@ -42,17 +42,19 @@ public struct RunService: Sendable {
         let startedAt = now()
         var steps: [Run.Step] = []
         for (chainIndex, row) in ChainStepList(chain: chain, prompts: prompts, progressIndex: 0).rows.enumerated() {
-            guard case .ready(_, let text) = row else { continue }
             var promptID: UUID?
             if case .linked(let linkedID) = chain.steps[chainIndex] { promptID = linkedID }
-            steps.append(Run.Step(
-                index: steps.count, text: text, origin: .chain, promptID: promptID,
+            var step = Run.Step(
+                index: steps.count, text: "", origin: .chain, promptID: promptID,
                 repeatMax: chain.repeatMax[chainIndex], now: startedAt
-            ))
+            )
+            // A missing linked prompt rides along as skipped so save back keeps the chain row.
+            if case .ready(_, let text) = row { step.text = text } else { step.status = .skipped }
+            steps.append(step)
         }
-        guard !steps.isEmpty else { throw RunError.emptyChain }
-        steps[0].status = .running
-        steps[0].agentReadVersion = steps[0].version
+        guard let first = steps.firstIndex(where: { $0.status == .pending }) else { throw RunError.emptyChain }
+        steps[first].status = .running
+        steps[first].agentReadVersion = steps[first].version
 
         let repoRoot = RepoRoot.resolve(folder: folderURL).path
         let run = try runs.create { registry, liveRuns in
@@ -63,10 +65,10 @@ public struct RunService: Sendable {
             return Run(
                 id: UUID(), chainId: chain.id, chainTitle: chain.title, folder: folder, repoRoot: repoRoot,
                 seat: claim.seat, seatShare: claim.share, register: Run.register(forOrdinal: ordinal), ordinal: ordinal,
-                status: .running, startedAt: startedAt, lastAgentCallAt: startedAt, steps: steps
+                status: .running, startedAt: startedAt, lastAgentCallAt: startedAt, currentStep: first, steps: steps
             )
         }
-        return Started(runID: run.id, steps: steps.map(\.text), seat: run.seat, register: run.register)
+        return Started(runID: run.id, steps: steps.filter { $0.status != .skipped }.map(\.text), seat: run.seat, register: run.register)
     }
 
     public func endRun(runID: UUID, outcome: Run.Outcome, note: String?) throws {
