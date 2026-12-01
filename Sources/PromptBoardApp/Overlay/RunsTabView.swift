@@ -135,7 +135,7 @@ struct RunsTabView: View {
                     ForEach(Array(links.enumerated()), id: \.offset) { _, link in
                         HStack(spacing: 6) {
                             Text(link).font(.system(size: 10, design: .monospaced)).foregroundStyle(accent).lineLimit(1)
-                            if RunPresentation.isOpenableLink(link) {
+                            if RunPresentation.linkAction(link) != .refuse {
                                 iconButton("arrow.up.right.square", help: "Open link") { model.openLink(link) }
                             }
                         }

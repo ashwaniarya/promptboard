@@ -190,9 +190,11 @@ final class QuickInsertModel {
     }
 
     func openLink(_ link: String) {
-        guard RunPresentation.isOpenableLink(link) else { return }
-        let url = link.hasPrefix("/") ? URL(fileURLWithPath: link) : URL(string: link)
-        if let url { NSWorkspace.shared.open(url) }
+        switch RunPresentation.linkAction(link) {
+        case .openURL(let url), .openFile(let url): NSWorkspace.shared.open(url)
+        case .reveal(let url): NSWorkspace.shared.activateFileViewerSelecting([url])
+        case .refuse: break
+        }
     }
 
     func toggleExpandedRun() {
