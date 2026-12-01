@@ -154,7 +154,7 @@ enum PromptToolbox {
         ["type": "string", "description": "Item UUID from list_prompts / list_skills"]
     }
 
-    private static func makeTool(
+    static func makeTool(
         name: String,
         description: String,
         properties: [String: Any],

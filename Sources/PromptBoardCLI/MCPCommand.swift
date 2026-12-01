@@ -13,7 +13,8 @@ struct MCP: ParsableCommand {
     func run() throws {
         let repository = location.repository
         _ = try? repository.migrateLegacyIfNeeded()
-        MCPStdioServer(repository: repository).run()
+        let runService = RunService(library: repository, runs: RunRepository(directoryURL: location.resolvedDirectoryURL))
+        MCPStdioServer(repository: repository, runService: runService).run()
     }
 }
 
@@ -22,10 +23,12 @@ struct MCP: ParsableCommand {
 // Stdout carries protocol frames exclusively — diagnostics must use stderr.
 final class MCPStdioServer {
     private let repository: LibraryRepository
+    private let runService: RunService
     private let standardOutput = FileHandle.standardOutput
 
-    init(repository: LibraryRepository) {
+    init(repository: LibraryRepository, runService: RunService) {
         self.repository = repository
+        self.runService = runService
     }
 
     func run() {
@@ -51,13 +54,17 @@ final class MCPStdioServer {
         case "ping":
             send(response(id: requestID, result: [String: Any]()))
         case "tools/list":
-            send(response(id: requestID, result: ["tools": PromptToolbox.toolDefinitions]))
+            send(response(id: requestID, result: ["tools": toolDefinitions]))
         case "tools/call":
             handleToolCall(id: requestID, params: params)
         default:
             guard requestID != nil else { return }
             send(errorResponse(id: requestID ?? NSNull(), code: -32601, message: "method not found: \(method)"))
         }
+    }
+
+    private var toolDefinitions: [[String: Any]] {
+        LiveRunsFlag.isEnabled ? PromptToolbox.toolDefinitions + RunToolbox.toolDefinitions : PromptToolbox.toolDefinitions
     }
 
     private func initializeResult(params: [String: Any]) -> [String: Any] {
@@ -78,7 +85,9 @@ final class MCPStdioServer {
         }
         let arguments = params["arguments"] as? [String: Any] ?? [:]
 
-        switch PromptToolbox.call(name: toolName, arguments: arguments, repository: repository) {
+        let runOutcome = LiveRunsFlag.isEnabled ? RunToolbox.call(name: toolName, arguments: arguments, service: runService) : nil
+        let outcome = runOutcome ?? PromptToolbox.call(name: toolName, arguments: arguments, repository: repository)
+        switch outcome {
         case .success(let payload):
             send(response(id: id, result: [
                 "content": [["type": "text", "text": compactJSONString(payload)]],
