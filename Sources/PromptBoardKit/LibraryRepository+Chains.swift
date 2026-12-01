@@ -4,20 +4,20 @@ import Foundation
 // helpers; only the frontmatter `kind: chain` tells them apart.
 extension LibraryRepository {
     @discardableResult
-    public func addChain(title: String, steps: [Chain.Step], group: String? = nil) throws -> Chain {
+    public func addChain(title: String, steps: [Chain.Step], repeatMax: [Int: Int] = [:], group: String? = nil) throws -> Chain {
         try withExclusiveLock {
             let destDir = try folderURL(for: .chain, path: group)
             try ensureDirectory(destDir)
             let normalized = Self.normalizedTitle(title)
             let slug = Slug.unique(Slug.make(from: normalized), existing: existingPromptSlugs())
-            let chain = Chain(title: normalized, steps: steps, group: group)
+            let chain = Chain(title: normalized, steps: steps, repeatMax: repeatMax, group: group)
             try writeChain(chain, to: destDir.appendingPathComponent("\(slug).md"))
             return chain
         }
     }
 
     @discardableResult
-    public func updateChain(id: UUID, title: String, steps: [Chain.Step]) throws -> Chain {
+    public func updateChain(id: UUID, title: String, steps: [Chain.Step], repeatMax: [Int: Int]? = nil) throws -> Chain {
         try withExclusiveLock {
             guard let found = try findChainFile(id: id) else {
                 throw LibraryRepositoryError.chainNotFound(id)
@@ -25,6 +25,7 @@ extension LibraryRepository {
             var chain = found.chain
             chain.title = Self.normalizedTitle(title)
             chain.steps = steps
+            if let repeatMax { chain.repeatMax = repeatMax }
             chain.updatedAt = Date()
             try writeChain(chain, to: found.url)
             return chain

@@ -82,7 +82,7 @@ struct Get: ParsableCommand {
                     print(skill.body, terminator: "")
                 }
             case .chain(let chain):
-                if json { try Output.printJSON(item) } else { print(ChainBody.render(chain.steps)) }
+                if json { try Output.printJSON(item) } else { print(ChainBody.render(chain.steps, repeatMax: chain.repeatMax)) }
             }
         }
     }

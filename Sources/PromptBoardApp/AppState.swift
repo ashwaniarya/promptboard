@@ -149,7 +149,7 @@ final class AppState {
         switch item {
         case .prompt(let prompt): text = prompt.content
         case .skill(let skill): text = skill.body.isEmpty ? skill.description : skill.body
-        case .chain(let chain): text = ChainBody.render(chain.steps)
+        case .chain(let chain): text = ChainBody.render(chain.steps, repeatMax: chain.repeatMax)
         }
         let pasteboard = NSPasteboard.general
         // clearContents() is required before setString; skipping it makes the write silently fail

@@ -11,6 +11,7 @@ public struct ChainDraft: Equatable, Sendable {
     public let chainID: UUID?
     public var title: String
     public private(set) var steps: [Chain.Step]
+    public private(set) var repeatMax: [Int: Int]
     public private(set) var selectedStep: Int?
     public var query = "" {
         didSet { pickerIndex = 0 }
@@ -22,6 +23,7 @@ public struct ChainDraft: Equatable, Sendable {
         chainID = chain?.id
         title = chain?.title ?? ""
         steps = chain?.steps ?? []
+        repeatMax = chain?.repeatMax ?? [:]
         selectedStep = steps.isEmpty ? nil : 0
     }
 
@@ -74,6 +76,15 @@ public struct ChainDraft: Equatable, Sendable {
         steps[index] = .custom(text: text)
     }
 
+    public mutating func setRepeatMax(_ passes: Int?, at index: Int) {
+        guard steps.indices.contains(index) else { return }
+        if let passes, passes >= 2 {
+            repeatMax[index] = min(passes, 99)
+        } else {
+            repeatMax[index] = nil
+        }
+    }
+
     public mutating func selectStep(_ index: Int) {
         if steps.indices.contains(index) { selectedStep = index }
     }
@@ -81,12 +92,18 @@ public struct ChainDraft: Equatable, Sendable {
     public mutating func moveSelectedStep(by offset: Int) {
         guard let selectedStep, steps.indices.contains(selectedStep + offset) else { return }
         steps.swapAt(selectedStep, selectedStep + offset)
+        let moved = repeatMax[selectedStep]
+        repeatMax[selectedStep] = repeatMax[selectedStep + offset]
+        repeatMax[selectedStep + offset] = moved
         self.selectedStep = selectedStep + offset
     }
 
     public mutating func removeSelectedStep() {
         guard let selectedStep else { return }
         steps.remove(at: selectedStep)
+        repeatMax = Dictionary(uniqueKeysWithValues: repeatMax.compactMap { key, value in
+            key == selectedStep ? nil : (key > selectedStep ? key - 1 : key, value)
+        })
         self.selectedStep = steps.isEmpty ? nil : min(selectedStep, steps.count - 1)
     }
 

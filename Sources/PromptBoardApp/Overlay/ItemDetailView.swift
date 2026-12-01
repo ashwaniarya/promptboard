@@ -183,7 +183,7 @@ struct ItemDetailView: View {
         switch item {
         case .prompt(let prompt): text = prompt.content
         case .skill(let skill): text = currentSkillText(skill)
-        case .chain(let chain): text = ChainBody.render(chain.steps)
+        case .chain(let chain): text = ChainBody.render(chain.steps, repeatMax: chain.repeatMax)
         }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()

@@ -307,6 +307,7 @@ public struct LibraryRepository: Sendable {
             id: id,
             title: doc.fields["title"] ?? "Untitled",
             steps: ChainBody.parse(doc.body),
+            repeatMax: ChainBody.parseRepeatMax(doc.body),
             group: nil,
             createdAt: created,
             updatedAt: updated
@@ -321,7 +322,7 @@ public struct LibraryRepository: Sendable {
             ("createdAt", CanonicalJSON.isoString(from: chain.createdAt)),
             ("updatedAt", CanonicalJSON.isoString(from: chain.updatedAt)),
         ]
-        let text = Frontmatter.render(fields: fields, body: ChainBody.render(chain.steps))
+        let text = Frontmatter.render(fields: fields, body: ChainBody.render(chain.steps, repeatMax: chain.repeatMax))
         do {
             try Data(text.utf8).write(to: url, options: .atomic)
         } catch {

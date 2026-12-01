@@ -86,9 +86,9 @@ public final class LibraryStore {
     // MARK: - Chain mutations
 
     @discardableResult
-    public func addChain(title: String, steps: [Chain.Step], group: String? = nil) -> Chain? {
+    public func addChain(title: String, steps: [Chain.Step], repeatMax: [Int: Int] = [:], group: String? = nil) -> Chain? {
         do {
-            let chain = try repository.addChain(title: title, steps: steps, group: group)
+            let chain = try repository.addChain(title: title, steps: steps, repeatMax: repeatMax, group: group)
             refreshFromDisk()
             return chain
         } catch {
@@ -98,8 +98,8 @@ public final class LibraryStore {
     }
 
     // Throws so the editor can stay open: a chain deleted or renamed on disk must not eat the edit.
-    public func updateChain(id: UUID, title: String, steps: [Chain.Step]) throws {
-        _ = try repository.updateChain(id: id, title: title, steps: steps)
+    public func updateChain(id: UUID, title: String, steps: [Chain.Step], repeatMax: [Int: Int]? = nil) throws {
+        _ = try repository.updateChain(id: id, title: title, steps: steps, repeatMax: repeatMax)
         refreshFromDisk()
     }
 
@@ -120,9 +120,9 @@ public final class LibraryStore {
     // nil means nothing was written: the draft was unsavable, or its chain is gone from disk.
     public func saveChain(_ draft: ChainDraft) -> Chain? {
         guard draft.canSave else { return nil }
-        guard let chainID = draft.chainID else { return addChain(title: draft.title, steps: draft.steps) }
+        guard let chainID = draft.chainID else { return addChain(title: draft.title, steps: draft.steps, repeatMax: draft.repeatMax) }
         do {
-            try updateChain(id: chainID, title: draft.title, steps: draft.steps)
+            try updateChain(id: chainID, title: draft.title, steps: draft.steps, repeatMax: draft.repeatMax)
         } catch {
             reportFailure(error)
             return nil
@@ -376,7 +376,7 @@ public final class LibraryStore {
             case .skill(let skill):
                 "s:\(skill.id.uuidString):\(skill.updatedAt.timeIntervalSince1970):\(skill.body.count)"
             case .chain(let chain):
-                "c:\(chain.id.uuidString):\(chain.updatedAt.timeIntervalSince1970):\(ChainBody.render(chain.steps).hashValue)"
+                "c:\(chain.id.uuidString):\(chain.updatedAt.timeIntervalSince1970):\(ChainBody.render(chain.steps, repeatMax: chain.repeatMax).hashValue)"
             }
         }
         .sorted()
