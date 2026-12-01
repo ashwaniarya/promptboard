@@ -170,6 +170,10 @@ private final class DebugHookTarget: NSObject {
                 "[placeholder=\($0.placeholderString ?? $0.placeholderAttributedString?.string ?? "nil") value=\($0.stringValue) focused=\($0.currentEditor() != nil)]"
             }
             NSLog("%@", "PromptBoardDebug fields: \(fieldSummaries.joined(separator: " "))")
+            let model = quickInsertController.model
+            for case .chain(let chain) in model.results {
+                NSLog("%@", "PromptBoardDebug chainRow \(chain.title) running=\(model.runStore.runningCount(chainID: chain.id))")
+            }
         }
     }
 
@@ -486,7 +490,7 @@ private final class DebugHookTarget: NSObject {
     @objc nonisolated func handleRunsDump(_ notification: Notification) {
         MainActor.assumeIsolated {
             let runs = quickInsertController.model.runStore.runs
-            NSLog("%@", "PromptBoardDebug runs count=\(runs.count)")
+            NSLog("%@", "PromptBoardDebug runs count=\(runs.count) alertCount=\(RunPresentation.alertCount(in: runs))")
             for run in runs {
                 NSLog("%@", "PromptBoardDebug run=\(run.chainTitle) status=\(run.status.rawValue) shape=\(RunPresentation.shape(for: run)) seat=\(run.seat.rawValue) register=\(run.register.rawValue) badge=\(run.badge.map(String.init) ?? "nil") step=\(run.currentStep)")
             }

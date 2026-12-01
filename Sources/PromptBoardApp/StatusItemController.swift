@@ -15,6 +15,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         configureMenu()
     }
 
+    func setAlertCount(_ count: Int) {
+        guard let button = statusItem.button else { return }
+        statusItem.length = count == 0 ? NSStatusItem.squareLength : NSStatusItem.variableLength
+        button.title = count == 0 ? "" : " \(count)"
+        button.imagePosition = count == 0 ? .imageOnly : .imageLeading
+        button.setAccessibilityLabel(count == 0 ? "PromptBoard" : "PromptBoard, \(count) runs need you")
+    }
+
     private func configureMenu() {
         statusItem.button?.image = NSImage(
             systemSymbolName: "square.grid.2x2.fill",

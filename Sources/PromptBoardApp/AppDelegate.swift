@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItemController: StatusItemController!
     private var hotKeyManager: HotKeyManager!
     private var quickInsertController: QuickInsertController!
+    private var runAlertNotifier: RunAlertNotifier?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -34,6 +35,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.appState.beginCreating()
             }
         )
+
+        if LiveRunsFlag.isEnabled {
+            let notifier = RunAlertNotifier()
+            runAlertNotifier = notifier
+            statusItemController.setAlertCount(RunPresentation.alertCount(in: runStore.runs))
+            runStore.onReload = { [weak self] runs, alerts in
+                self?.statusItemController.setAlertCount(RunPresentation.alertCount(in: runs))
+                notifier.post(alerts)
+            }
+        }
 
         hotKeyManager = HotKeyManager()
         hotKeyManager.register(

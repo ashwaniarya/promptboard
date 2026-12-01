@@ -155,6 +155,13 @@ struct QuickInsertView: View {
                 HStack(spacing: 6) {
                     Text(entry.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
                     if case .chain(let chain) = entry {
+                        if LiveRunsFlag.isEnabled, case let running = model.runStore.runningCount(chainID: chain.id), running > 0 {
+                            Text("\(running) running")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.green)
+                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                .background(Capsule().fill(Color.green.opacity(0.18)))
+                        }
                         Text("chain · \(chain.steps.count)")
                             .font(.system(size: 9, weight: .semibold))
                             .foregroundStyle(accent)
