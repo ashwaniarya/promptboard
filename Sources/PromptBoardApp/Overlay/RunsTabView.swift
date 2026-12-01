@@ -17,7 +17,7 @@ struct RunsTabView: View {
             VStack(spacing: 2) {
                 ForEach(runs) { run in
                     row(run)
-                    if model.selectedRunID == run.id { actions(run) }
+                    if model.selectedRunID == run.id { actions(run); saveOffer(run) }
                     if model.expandedRunID == run.id { detail(run) }
                 }
             }
@@ -86,6 +86,24 @@ struct RunsTabView: View {
                     Text(error).font(.system(size: 10)).foregroundStyle(RunColors.failed)
                 }
             }
+            .padding(.horizontal, 12).padding(.bottom, 4)
+        }
+    }
+
+    @ViewBuilder
+    private func saveOffer(_ run: Run) -> some View {
+        if model.saveBackRunID == run.id {
+            RunSaveBackSheet(model: model, run: run)
+        } else if model.showsSaveOffer(run) {
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+                if model.canSaveBack(run) {
+                    Button("Save back to chain...") { model.beginSaveBack(runID: run.id, asNew: false) }
+                }
+                Button("Save as new chain...") { model.beginSaveBack(runID: run.id, asNew: true) }
+                Button("Dismiss") { model.dismissSaveOffer(runID: run.id) }
+            }
+            .buttonStyle(.plain).font(.system(size: 10, weight: .medium)).foregroundStyle(accent)
             .padding(.horizontal, 12).padding(.bottom, 4)
         }
     }

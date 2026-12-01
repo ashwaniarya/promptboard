@@ -175,6 +175,72 @@ final class QuickInsertModel {
         runActionError = nil
     }
 
+    var saveBackRunID: UUID?
+    var saveBackAsNew = false
+    var newChainTitle = ""
+
+    func chain(for run: Run) -> Chain? { store.chains.first { $0.id == run.chainId } }
+
+    func showsSaveOffer(_ run: Run) -> Bool {
+        guard run.status == .ended, !run.saveOfferDismissed else { return false }
+        return chain(for: run).map { RunSaveBack.differs(run, from: $0) } ?? true
+    }
+
+    func canSaveBack(_ run: Run) -> Bool { RunSaveBack.canSaveBack(run, chains: store.chains) }
+
+    func saveBackDiff(for run: Run) -> [RunSaveBack.DiffLine] {
+        guard let chain = chain(for: run) else { return [] }
+        return RunSaveBack.diffLines(run, against: chain, prompts: store.prompts)
+    }
+
+    func beginSaveBack(runID: UUID, asNew: Bool) {
+        guard let run = runStore.runs.first(where: { $0.id == runID }) else { return }
+        saveBackRunID = runID
+        saveBackAsNew = asNew
+        newChainTitle = run.chainTitle
+        runActionError = nil
+    }
+
+    func cancelSaveBack() { saveBackRunID = nil }
+
+    func confirmSaveBack() {
+        guard let runID = saveBackRunID else { return }
+        if saveBackAsNew {
+            if saveAsNewChain(runID: runID, title: newChainTitle) != nil { saveBackRunID = nil }
+        } else if saveBack(runID: runID) {
+            saveBackRunID = nil
+        }
+    }
+
+    func saveBack(runID: UUID) -> Bool {
+        guard let run = runStore.runs.first(where: { $0.id == runID }), canSaveBack(run), let chain = chain(for: run) else {
+            runActionError = "The chain is no longer available."
+            return false
+        }
+        let saved = RunSaveBack.chainSteps(from: run)
+        do {
+            try store.updateChain(id: chain.id, title: chain.title, steps: saved.steps, repeatMax: saved.repeatMax)
+            return true
+        } catch {
+            runActionError = "Could not save: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    func saveAsNewChain(runID: UUID, title: String) -> Chain? {
+        guard let run = runStore.runs.first(where: { $0.id == runID }) else { return nil }
+        let saved = RunSaveBack.chainSteps(from: run)
+        guard let chain = store.addChain(title: title, steps: saved.steps, repeatMax: saved.repeatMax) else {
+            runActionError = "Could not create the chain."
+            return nil
+        }
+        return chain
+    }
+
+    func dismissSaveOffer(runID: UUID) {
+        runActionError = runStore.dismissSaveOffer(runID)
+    }
+
     func cancelEndConfirmation() { confirmingEndRunID = nil }
 
     func performRunAction(_ action: RunAction) {
@@ -217,6 +283,7 @@ final class QuickInsertModel {
         selectedIndex = 0
         selectedRunID = nil
         expandedRunID = nil
+        saveBackRunID = nil
         stepList = nil
         chainDraft = nil
         chainSaveError = nil

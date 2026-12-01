@@ -387,7 +387,8 @@ final class QuickInsertController {
             }
             return true
         case 53:
-            if model.editingStep != nil { model.cancelEditStep() }
+            if model.saveBackRunID != nil { model.cancelSaveBack() }
+            else if model.editingStep != nil { model.cancelEditStep() }
             else if model.confirmingEndRunID != nil { model.cancelEndConfirmation() } else { hide() }
             return true
         case _ where chordFlags == .command && character == "k":
