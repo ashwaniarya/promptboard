@@ -41,6 +41,7 @@ enum DebugHooks {
     static let runsDumpNotification = "com.arya.PromptBoard.debug.runsDump"
     static let runActionNotification = "com.arya.PromptBoard.debug.runAction"
     static let runEditStepNotification = "com.arya.PromptBoard.debug.runEditStep"
+    static let runSaveBackNotification = "com.arya.PromptBoard.debug.runSaveBack"
 
     static var isEnabled: Bool {
         ProcessInfo.processInfo.environment["PROMPTBOARD_DEBUG"] == "1"
@@ -96,6 +97,7 @@ enum DebugHooks {
             (runsDumpNotification, #selector(DebugHookTarget.handleRunsDump(_:))),
             (runActionNotification, #selector(DebugHookTarget.handleRunAction(_:))),
             (runEditStepNotification, #selector(DebugHookTarget.handleRunEditStep(_:))),
+            (runSaveBackNotification, #selector(DebugHookTarget.handleRunSaveBack(_:))),
         ]
         for (name, selector) in hooks {
             center.addObserver(
@@ -537,6 +539,38 @@ private final class DebugHookTarget: NSObject {
             let steps = model.runStore.runs.first { $0.id == run.id }?.steps ?? []
             let version = Int(parts[1]).flatMap { steps.indices.contains($0) ? steps[$0].version : nil }
             NSLog("%@", "PromptBoardDebug runEditStep step=\(stepLabel) version=\(version.map(String.init) ?? "-") steps=\(steps.count) error=\(model.runActionError ?? "nil")")
+        }
+    }
+
+    // object = "<row>|<back|new|dismiss>"
+    @objc nonisolated func handleRunSaveBack(_ notification: Notification) {
+        let parts = (notification.object as? String ?? "").split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        MainActor.assumeIsolated {
+            let model = quickInsertController.model
+            guard parts.count == 2, let row = Int(parts[0]), model.runStore.runs.indices.contains(row) else {
+                NSLog("%@", "PromptBoardDebug runSaveBack: bad argument")
+                return
+            }
+            let run = model.runStore.runs[row]
+            let steps = RunSaveBack.chainSteps(from: run).steps
+            let linked = steps.filter { if case .linked = $0 { true } else { false } }.count
+            switch parts[1] {
+            case "back":
+                guard model.saveBack(runID: run.id) else {
+                    NSLog("%@", "PromptBoardDebug runSaveBack back unavailable")
+                    return
+                }
+            case "new":
+                guard model.saveAsNewChain(runID: run.id, title: run.chainTitle + " copy") != nil else {
+                    NSLog("%@", "PromptBoardDebug runSaveBack new unavailable")
+                    return
+                }
+            case "dismiss": model.dismissSaveOffer(runID: run.id)
+            default:
+                NSLog("%@", "PromptBoardDebug runSaveBack: bad mode")
+                return
+            }
+            NSLog("%@", "PromptBoardDebug runSaveBack \(parts[1]) chain=\(run.chainId) steps=\(steps.count) linked=\(linked)")
         }
     }
 
