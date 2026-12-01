@@ -102,7 +102,7 @@ final class QuickInsertModel {
     func switchTab() {
         switch tab {
         case .prompts: tab = .clipboard
-        case .clipboard: tab = LiveRunsFlag.isEnabled ? .runs : .prompts
+        case .clipboard: tab = .runs
         case .runs: tab = .prompts
         }
     }
@@ -355,21 +355,11 @@ final class QuickInsertModel {
         case .prompt(let prompt):
             return prompt.content
         case .chain(let chain):
-            return pasteNext(for: chain)
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(RunService.instruction(forChainTitle: chain.title), forType: .string)
+            return nil
         case .skill, nil:
-            return nil
-        }
-    }
-
-    func pasteNext(for chain: Chain) -> String? {
-        switch stepList(for: chain).activate() {
-        case .paste(let text, let nextIndex):
-            saveProgress(nextIndex, for: chain)
-            return text
-        case .restart:
-            saveProgress(0, for: chain)
-            return nil
-        case .nothing:
             return nil
         }
     }

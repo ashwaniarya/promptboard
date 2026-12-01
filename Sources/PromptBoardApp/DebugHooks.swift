@@ -329,8 +329,7 @@ private final class DebugHookTarget: NSObject {
         }
     }
 
-    // ⏎ on the first chain row without pasting, reporting whether a view reading
-    // progressView(for:) would be told to redraw.
+    // ⏎ on the first chain row: copies the run instruction.
     @objc nonisolated func handleChainRowEnter(_ notification: Notification) {
         let query = notification.object as? String ?? ""
         MainActor.assumeIsolated {
@@ -341,15 +340,10 @@ private final class DebugHookTarget: NSObject {
                 NSLog("%@", "PromptBoardDebug chainRowEnter: no chain for \(query)")
                 return
             }
-            nonisolated(unsafe) var observedChange = false
-            let before = withObservationTracking {
-                model.progressView(for: chain)
-            } onChange: {
-                observedChange = true
-            }
+            NSPasteboard.general.clearContents()
             let pasted = model.activate()
-            let after = model.progressView(for: chain)
-            NSLog("%@", "PromptBoardDebug chainRowEnter chain=\(chain.title) before=done:\(before.isDone),current:\(before.currentIndex.map(String.init) ?? "nil") after=done:\(after.isDone),current:\(after.currentIndex.map(String.init) ?? "nil") pasted=\(pasted != nil) observedChange=\(observedChange)")
+            let copied = NSPasteboard.general.string(forType: .string) ?? ""
+            NSLog("%@", "PromptBoardDebug chainRowEnter chain=\(chain.title) copied=\(copied) pasted=\(pasted != nil)")
         }
     }
 

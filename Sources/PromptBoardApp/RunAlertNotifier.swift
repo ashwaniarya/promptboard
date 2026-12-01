@@ -11,7 +11,7 @@ final class RunAlertNotifier: NSObject, UNUserNotificationCenterDelegate {
         guard isBundled else { return }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        center.requestAuthorization(options: [.alert]) { _, _ in }
+        center.requestAuthorization(options: [.alert]) { @Sendable _, _ in }
     }
 
     nonisolated func userNotificationCenter(
