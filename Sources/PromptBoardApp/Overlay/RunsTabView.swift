@@ -166,7 +166,7 @@ struct RunsTabView: View {
 
     @ViewBuilder
     private func stepRow(_ step: Run.Step, in run: Run) -> some View {
-        if model.editingStep?.runID == run.id, model.editingStep?.index == step.index {
+        if model.editingStep?.runID == run.id, model.editingStep?.stepID == step.id {
             RunStepEditor(model: model)
         } else {
             plainStepRow(step, in: run)

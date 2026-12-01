@@ -25,6 +25,31 @@ struct RunModelTests {
         #expect(try CanonicalJSON.makeDecoder().decode(Run.self, from: data) == run)
     }
 
+    @Test func stepWithoutIDDecodesWithStableID() throws {
+        let data = try CanonicalJSON.makeEncoder().encode(makeRun())
+        var object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var steps = try #require(object["steps"] as? [[String: Any]])
+        steps[0]["id"] = nil
+        object["steps"] = steps
+        let legacy = try JSONSerialization.data(withJSONObject: object)
+        let first = try CanonicalJSON.makeDecoder().decode(Run.self, from: legacy)
+        let second = try CanonicalJSON.makeDecoder().decode(Run.self, from: legacy)
+        #expect(first.steps[0].id == second.steps[0].id)
+    }
+
+    @Test func optionalArgumentRejectsWrongType() throws {
+        let arguments: [String: Any] = ["note": "ok", "output": 7, "links": ["/a", 3], "empty": NSNull()]
+        #expect(try RunReport.optionalArgument("note", in: arguments, as: String.self, expected: "a string") == "ok")
+        #expect(try RunReport.optionalArgument("missing", in: arguments, as: String.self, expected: "a string") == nil)
+        #expect(try RunReport.optionalArgument("empty", in: arguments, as: String.self, expected: "a string") == nil)
+        #expect(throws: RunError.invalidParams("output must be a string")) {
+            try RunReport.optionalArgument("output", in: arguments, as: String.self, expected: "a string")
+        }
+        #expect(throws: RunError.invalidParams("links must be a list of strings")) {
+            try RunReport.optionalArgument("links", in: arguments, as: [String].self, expected: "a list of strings")
+        }
+    }
+
     @Test func noteRules() throws {
         #expect(throws: RunError.invalidParams("mark_step requires note")) { try RunReport.validatedNote(nil) }
         #expect(throws: RunError.invalidParams("mark_step requires note")) { try RunReport.validatedNote("  ") }
@@ -47,6 +72,13 @@ struct RunModelTests {
         #expect(!kept.contains("\u{FFFD}"))
         #expect(kept.utf8.count <= 4096)
         #expect(kept.hasSuffix("é"))
+    }
+
+    @Test func outputCutInsideScalarDropsThePartialBytes() throws {
+        let kept = try #require(RunReport.keptOutput(String(repeating: "é", count: 3000) + "a🙂"))
+        #expect(!kept.contains("\u{FFFD}"))
+        #expect(kept.utf8.count == 4095)
+        #expect(kept.hasSuffix("éa🙂"))
     }
 
     @Test func badgeRules() {

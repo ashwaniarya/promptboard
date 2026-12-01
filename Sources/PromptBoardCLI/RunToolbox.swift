@@ -33,7 +33,7 @@ enum RunToolbox {
         ),
         PromptToolbox.makeTool(
             name: "edit_steps",
-            description: "Add, update or remove steps of a run. update and remove need the step's current version. Steps can only be added after the current step.",
+            description: "Add, update or remove steps of a run. update and remove need the step's id and current version. step is the insert position for add. Steps can only be added after the current step.",
             properties: [
                 "run_id": runIDSchema,
                 "ops": [
@@ -42,7 +42,8 @@ enum RunToolbox {
                         "type": "object",
                         "properties": [
                             "op": ["type": "string", "enum": ["add", "update", "remove"]],
-                            "step": ["type": "integer"],
+                            "step": ["type": "integer", "description": "Insert position for add"],
+                            "id": ["type": "string", "description": "Step id, for update and remove"],
                             "text": ["type": "string"],
                             "repeat_max": ["type": "integer"],
                             "version": ["type": "integer"],
@@ -86,8 +87,10 @@ enum RunToolbox {
                     throw RunError.invalidParams("status must be done, again, failed or needs_you")
                 }
                 let reply = try service.markStep(
-                    runID: id, step: step, status: status, note: arguments["note"] as? String,
-                    output: arguments["output"] as? String, links: arguments["links"] as? [String] ?? []
+                    runID: id, step: step, status: status,
+                    note: try RunReport.optionalArgument("note", in: arguments, as: String.self, expected: "a string"),
+                    output: try RunReport.optionalArgument("output", in: arguments, as: String.self, expected: "a string"),
+                    links: try RunReport.optionalArgument("links", in: arguments, as: [String].self, expected: "a list of strings") ?? []
                 )
                 return .success(payload: payload(for: reply))
             case "edit_steps":
@@ -99,7 +102,8 @@ enum RunToolbox {
                 guard let rawOutcome = arguments["outcome"] as? String, let outcome = Run.Outcome(rawValue: rawOutcome) else {
                     throw RunError.invalidParams("outcome must be complete or aborted")
                 }
-                try service.endRun(runID: id, outcome: outcome, note: arguments["note"] as? String)
+                let note = try RunReport.optionalArgument("note", in: arguments, as: String.self, expected: "a string")
+                try service.endRun(runID: id, outcome: outcome, note: note)
                 return .success(payload: ["ended": true])
             default:
                 return nil
@@ -126,6 +130,7 @@ enum RunToolbox {
         guard let ops = arguments["ops"] as? [[String: Any]] else { throw RunError.invalidParams("ops must be a list") }
         return try ops.map { op in
             let step = op["step"] as? Int
+            let stepID = (op["id"] as? String).flatMap(UUID.init(uuidString:))
             let version = op["version"] as? Int
             let text = op["text"] as? String
             let repeatMax = op["repeat_max"] as? Int
@@ -134,11 +139,11 @@ enum RunToolbox {
                 guard let text else { throw RunError.invalidParams("add requires text") }
                 return .add(at: step, text: text, repeatMax: repeatMax)
             case "update":
-                guard let step, let version else { throw RunError.invalidParams("update requires step and version") }
-                return .update(step: step, version: version, text: text, repeatMax: repeatMax)
+                guard let stepID, let version else { throw RunError.invalidParams("update requires id and version") }
+                return .update(step: stepID, version: version, text: text, repeatMax: repeatMax)
             case "remove":
-                guard let step, let version else { throw RunError.invalidParams("remove requires step and version") }
-                return .remove(step: step, version: version)
+                guard let stepID, let version else { throw RunError.invalidParams("remove requires id and version") }
+                return .remove(step: stepID, version: version)
             default:
                 throw RunError.invalidParams("op must be add, update or remove")
             }
@@ -147,8 +152,8 @@ enum RunToolbox {
 
     private static func payload(for reply: StepReply) -> [String: Any] {
         switch reply {
-        case .step(let index, let text, let version, let repeatMax, let userNote):
-            var payload: [String: Any] = ["index": index, "text": text, "version": version]
+        case .step(let id, let index, let text, let version, let repeatMax, let userNote):
+            var payload: [String: Any] = ["id": id.uuidString, "index": index, "text": text, "version": version]
             payload["repeat_max"] = repeatMax
             payload["user_note"] = userNote
             return payload
@@ -163,7 +168,7 @@ enum RunToolbox {
 
     private static func stepPayload(_ step: Run.Step) -> [String: Any] {
         var payload: [String: Any] = [
-            "index": step.index, "text": step.text, "version": step.version, "status": step.status.rawValue,
+            "id": step.id.uuidString, "index": step.index, "text": step.text, "version": step.version, "status": step.status.rawValue,
         ]
         payload["repeat_max"] = step.repeatMax
         return payload

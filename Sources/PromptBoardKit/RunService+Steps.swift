@@ -1,7 +1,7 @@
 import Foundation
 
 public enum StepReply: Equatable, Sendable {
-    case step(index: Int, text: String, version: Int, repeatMax: Int?, userNote: String?)
+    case step(id: UUID, index: Int, text: String, version: Int, repeatMax: Int?, userNote: String?)
     case reread
     case waiting(reason: String?)
     case finished
@@ -98,6 +98,6 @@ extension RunService {
         let current = run.currentStep
         run.steps[current].agentReadVersion = run.steps[current].version
         let step = run.steps[current]
-        return .step(index: step.index, text: step.text, version: step.version, repeatMax: step.repeatMax, userNote: step.userNote)
+        return .step(id: step.id, index: step.index, text: step.text, version: step.version, repeatMax: step.repeatMax, userNote: step.userNote)
     }
 }

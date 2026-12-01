@@ -76,9 +76,40 @@ struct RunStartTests {
         let started = try fixture.service.startRun(chain: "ship", folder: fixture.projectFolder.path)
         #expect(started.steps == ["Write the spec", "review it"])
         let run = try fixture.runs.run(id: started.runID)
-        #expect(run.steps[1].text == "review it")
-        #expect(run.steps[1].repeatMax == 3)
+        #expect(run.steps[1].status == .skipped)
+        #expect(run.steps[2].text == "review it")
+        #expect(run.steps[2].repeatMax == 3)
         #expect(run.steps[0].repeatMax == nil)
+    }
+
+    @Test func saveBackKeepsMissingLinkedSteps() throws {
+        let fixture = try Fixture()
+        let chain = try fixture.library.addChain(
+            title: "ship",
+            steps: [.linked(promptID: UUID()), .linked(promptID: fixture.prompt.id), .custom(text: "review it")],
+            repeatMax: [0: 4, 2: 3]
+        )
+        let started = try fixture.service.startRun(chain: "ship", folder: fixture.projectFolder.path)
+        #expect(started.steps == ["Write the spec", "review it"])
+        let run = try fixture.runs.run(id: started.runID)
+        #expect(run.steps[run.currentStep].text == "Write the spec")
+        let saved = RunSaveBack.chainSteps(from: run)
+        #expect(saved.steps == chain.steps)
+        #expect(saved.repeatMax == chain.repeatMax)
+        #expect(!RunSaveBack.differs(run, from: chain))
+    }
+
+    @Test func corruptRunStillCountsAgainstItsSeat() throws {
+        let fixture = try Fixture()
+        _ = try fixture.addShip()
+        let now = Date(timeIntervalSince1970: 1_000)
+        let registry = SeatRegistry(seats: Run.Seat.allCases.map { SeatRegistry.Entry(seat: $0, repoRoot: "/r/\($0.rawValue)", lastUsedAt: now) })
+        try FileManager.default.createDirectory(at: fixture.runs.runsDirectoryURL, withIntermediateDirectories: true)
+        try CanonicalJSON.makeEncoder().encode(registry).write(to: fixture.runs.runsDirectoryURL.appendingPathComponent("seats.json"))
+        try Data(#"{"seat":"L","status":"running"}"#.utf8)
+            .write(to: fixture.runs.runsDirectoryURL.appendingPathComponent("\(UUID().uuidString).json"))
+        let started = try fixture.service.startRun(chain: "ship", folder: fixture.projectFolder.path)
+        #expect(started.seat == .left)
     }
 
     @Test func ambiguousAndMissingNames() throws {
@@ -121,7 +152,7 @@ struct RunStartTests {
         let runs = try ids.map(fixture.runs.run(id:))
         #expect(runs.map(\.register) == [.high, .low, .low])
         #expect(runs[2].badge == 3)
-        try fixture.service.endRun(runID: ids[0], outcome: .complete, note: nil)
+        try fixture.service.endRun(runID: ids[0], outcome: .aborted, note: "stop")
         #expect(try fixture.runs.run(id: ids[1]).register == .low)
     }
 
@@ -147,7 +178,7 @@ struct RunStartTests {
         let chain = try fixture.addShip()
         let started = try fixture.service.startRun(chain: "ship", folder: fixture.projectFolder.path)
         try fixture.library.deleteChain(id: chain.id)
-        try fixture.service.endRun(runID: started.runID, outcome: .complete, note: nil)
+        try fixture.service.endRun(runID: started.runID, outcome: .aborted, note: "stop")
         let run = try fixture.runs.run(id: started.runID)
         #expect(run.steps.count == 2)
         #expect(run.status == .ended)
@@ -168,12 +199,20 @@ struct RunStartTests {
         #expect(throws: RunError.runEnded) { try fixture.service.endRun(runID: id, outcome: .complete, note: nil) }
     }
 
+    @Test func completeRejectedWhileStepsPending() throws {
+        let fixture = try Fixture()
+        _ = try fixture.addShip()
+        let id = try fixture.service.startRun(chain: "ship", folder: fixture.projectFolder.path).runID
+        #expect(throws: RunError.stepsPending) { try fixture.service.endRun(runID: id, outcome: .complete, note: nil) }
+        #expect(try fixture.runs.run(id: id).isLive)
+    }
+
     @Test func startRunNeverWritesLibrary() throws {
         let fixture = try Fixture()
         _ = try fixture.addShip()
         let before = try fixture.snapshotLibrary()
         let id = try fixture.service.startRun(chain: "ship", folder: fixture.projectFolder.path).runID
-        try fixture.service.endRun(runID: id, outcome: .complete, note: nil)
+        try fixture.service.endRun(runID: id, outcome: .aborted, note: "stop")
         #expect(try fixture.snapshotLibrary() == before)
         try fixture.library.updatePrompt(id: fixture.prompt.id, title: "Spec", content: "Changed")
         #expect(try fixture.runs.run(id: id).steps[0].text == "Write the spec")

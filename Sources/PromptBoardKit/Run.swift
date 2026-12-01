@@ -14,6 +14,7 @@ public struct Run: Codable, Equatable, Identifiable, Sendable {
         }
         public enum Origin: String, Codable, Sendable { case chain, user, agent }
 
+        public var id: UUID
         public var index: Int
         public var text: String
         public var origin: Origin
@@ -32,6 +33,7 @@ public struct Run: Codable, Equatable, Identifiable, Sendable {
         public var updatedAt: Date
 
         public init(index: Int, text: String, origin: Origin, promptID: UUID? = nil, repeatMax: Int? = nil, now: Date) {
+            id = UUID()
             self.index = index
             self.text = text
             self.origin = origin
@@ -100,6 +102,36 @@ public struct Run: Codable, Equatable, Identifiable, Sendable {
     public static func register(forOrdinal ordinal: Int) -> Register { ordinal == 1 ? .high : .low }
 }
 
+extension Run.Step {
+    private enum CodingKeys: String, CodingKey {
+        case id, index, text, origin, promptID, repeatMax, passes, status, version
+        case editedAfterRun, textEdited, agentReadVersion, note, userNote, output, links, updatedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        index = try container.decode(Int.self, forKey: .index)
+        // Files written before step ids existed get an id derived from the index, stable across reads.
+        id = try container.decodeIfPresent(UUID.self, forKey: .id)
+            ?? UUID(uuidString: String(format: "00000000-0000-0000-0000-%012llx", UInt64(max(index, 0))))!
+        text = try container.decode(String.self, forKey: .text)
+        origin = try container.decode(Origin.self, forKey: .origin)
+        promptID = try container.decodeIfPresent(UUID.self, forKey: .promptID)
+        repeatMax = try container.decodeIfPresent(Int.self, forKey: .repeatMax)
+        passes = try container.decode(Int.self, forKey: .passes)
+        status = try container.decode(Status.self, forKey: .status)
+        version = try container.decode(Int.self, forKey: .version)
+        editedAfterRun = try container.decode(Bool.self, forKey: .editedAfterRun)
+        textEdited = try container.decode(Bool.self, forKey: .textEdited)
+        agentReadVersion = try container.decodeIfPresent(Int.self, forKey: .agentReadVersion)
+        note = try container.decodeIfPresent(String.self, forKey: .note)
+        userNote = try container.decodeIfPresent(String.self, forKey: .userNote)
+        output = try container.decodeIfPresent(String.self, forKey: .output)
+        links = try container.decode([String].self, forKey: .links)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+    }
+}
+
 public enum RunReport {
     public static let noteLimit = 140
     public static let outputByteLimit = 4096
@@ -110,6 +142,14 @@ public enum RunReport {
         }
         guard note.count <= noteLimit else { throw RunError.invalidParams("note too long (max 140)") }
         return note
+    }
+
+    public static func optionalArgument<Value>(
+        _ key: String, in arguments: [String: Any], as type: Value.Type, expected: String
+    ) throws -> Value? {
+        guard let raw = arguments[key], !(raw is NSNull) else { return nil }
+        guard let value = raw as? Value else { throw RunError.invalidParams("\(key) must be \(expected)") }
+        return value
     }
 
     public static func keptOutput(_ output: String?) -> String? {

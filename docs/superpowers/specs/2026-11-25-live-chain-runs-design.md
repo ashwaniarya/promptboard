@@ -229,9 +229,9 @@ New tools join the list that `PromptToolbox.toolDefinitions` returns. Errors fol
 | Tool | Arguments | Returns |
 |---|---|---|
 | `start_run` | `chain` (name, required), `folder` (path, required) | `run_id`, `steps` (text list), `seat`, `register` |
-| `next_step` | `run_id` | current step `{index, text, version, repeat_max?, user_note?}`, `{reread: true}`, or `{status: "waiting"}` while the run is in needs-you or failed |
+| `next_step` | `run_id` | current step `{id, index, text, version, repeat_max?, user_note?}`, `{reread: true}`, or `{status: "waiting"}` while the run is in needs-you or failed |
 | `mark_step` | `run_id`, `step` (index), `status` (`done`/`again`/`failed`/`needs_you`), `note` (required, max 140), `output?`, `links?` | the next step, same shape as `next_step`, or `{finished: true}` |
-| `edit_steps` | `run_id`, `ops`: list of `{op: add/update/remove, step?, text?, repeat_max?, version?}` | updated steps with new versions |
+| `edit_steps` | `run_id`, `ops`: list of `{op: add/update/remove, id?, step?, text?, repeat_max?, version?}`; update and remove target a step by `id` + `version`, `step` is only the insert position for add | updated steps with `id` and new versions |
 | `end_run` | `run_id`, `outcome` (`complete`/`aborted`), `note?` | `{ended: true}` |
 
 Errors (domain unless noted):

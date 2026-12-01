@@ -1,6 +1,11 @@
 import Foundation
 
 public struct RunRepository: Sendable {
+    public struct Scan: Sendable {
+        public var runs: [Run] = []
+        public var corrupt: [URL] = []
+    }
+
     public let runsDirectoryURL: URL
 
     private var lockFileURL: URL { runsDirectoryURL.appendingPathComponent(".lock") }
@@ -11,16 +16,19 @@ public struct RunRepository: Sendable {
     }
 
     // Lock-free: every file is written atomically, so a scan never sees a torn run.
-    public func list() -> [Run] {
+    public func scan() -> Scan {
         let urls = (try? FileManager.default.contentsOfDirectory(at: runsDirectoryURL, includingPropertiesForKeys: nil)) ?? []
-        return urls
-            .filter { $0.pathExtension == "json" && $0.lastPathComponent != "seats.json" }
-            .compactMap(readRun(at:))
+        var result = Scan()
+        for url in urls where url.pathExtension == "json" && url.lastPathComponent != "seats.json" {
+            if let run = try? readRun(at: url) { result.runs.append(run) } else { result.corrupt.append(url) }
+        }
+        return result
     }
 
+    public func list() -> [Run] { scan().runs }
+
     public func run(id: UUID) throws -> Run {
-        guard let run = readRun(at: fileURL(for: id)) else { throw RunError.runNotFound }
-        return run
+        try readRun(at: fileURL(for: id))
     }
 
     public func seats() -> SeatRegistry {
@@ -30,10 +38,23 @@ public struct RunRepository: Sendable {
         return registry
     }
 
-    public func create(_ makeRun: (inout SeatRegistry, _ liveRuns: [Run]) throws -> Run) throws -> Run {
+    public func create(
+        _ makeRun: (inout SeatRegistry, _ liveRuns: [Run], _ seatLoad: [Run.Seat: Int]) throws -> Run
+    ) throws -> Run {
         try withExclusiveFileLock(at: lockFileURL) {
             var registry = seats()
-            let run = try makeRun(&registry, list().filter(\.isLive))
+            let found = scan()
+            let liveRuns = found.runs.filter(\.isLive)
+            var seatLoad: [Run.Seat: Int] = [:]
+            for live in liveRuns { seatLoad[live.seat, default: 0] += 1 }
+            // A corrupt run may still be live in some agent: keep its seat occupied when the seat is readable.
+            for url in found.corrupt {
+                guard let data = try? Data(contentsOf: url),
+                      let partial = try? JSONDecoder().decode(PartialRun.self, from: data),
+                      partial.status != .ended else { continue }
+                seatLoad[partial.seat, default: 0] += 1
+            }
+            let run = try makeRun(&registry, liveRuns, seatLoad)
             try write(registry, to: seatsFileURL)
             try write(run, to: fileURL(for: run.id))
             return run
@@ -54,9 +75,16 @@ public struct RunRepository: Sendable {
         runsDirectoryURL.appendingPathComponent("\(id.uuidString).json")
     }
 
-    private func readRun(at url: URL) -> Run? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? CanonicalJSON.makeDecoder().decode(Run.self, from: data)
+    private struct PartialRun: Decodable {
+        let seat: Run.Seat
+        let status: Run.Status?
+    }
+
+    private func readRun(at url: URL) throws -> Run {
+        guard let data = try? Data(contentsOf: url) else { throw RunError.runNotFound }
+        guard let run = try? CanonicalJSON.makeDecoder().decode(Run.self, from: data),
+              run.steps.indices.contains(run.currentStep) else { throw RunError.corruptRun }
+        return run
     }
 
     private func write<Value: Encodable>(_ value: Value, to url: URL) throws {

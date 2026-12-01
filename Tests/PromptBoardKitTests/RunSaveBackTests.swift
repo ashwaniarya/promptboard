@@ -57,6 +57,12 @@ struct RunSaveBackTests {
         #expect(RunSaveBack.diffLines(run, against: chain, prompts: []) == [.same("A"), .removed("B"), .same("C"), .added("D")])
     }
 
+    @Test func diffShowsEditPastFirstLine() {
+        let chain = Chain(title: "ship", steps: [.custom(text: "Plan\nkeep it short")])
+        let run = makeRun(chainId: chain.id, steps: [step(0, "Plan\nkeep it long")])
+        #expect(RunSaveBack.diffLines(run, against: chain, prompts: []) == [.removed("Plan\nkeep it short"), .added("Plan\nkeep it long")])
+    }
+
     @Test func diffLabelsLinkedStepsByTitle() {
         let prompt = Prompt(title: "Spec", content: "Write the spec")
         let chain = Chain(title: "ship", steps: [.linked(promptID: prompt.id), .linked(promptID: UUID())])

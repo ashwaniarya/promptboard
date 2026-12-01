@@ -39,15 +39,19 @@ struct RunStepFixture {
     func start() throws -> UUID {
         try service.startRun(chain: "ship", folder: projectFolder.path).runID
     }
+
+    func stepID(_ runID: UUID, _ index: Int) throws -> UUID {
+        try runs.run(id: runID).steps[index].id
+    }
 }
 
 struct RunStepTests {
     @Test func walkStepsToFinish() throws {
         let fixture = try RunStepFixture()
         let id = try fixture.start()
-        #expect(try fixture.service.nextStep(runID: id) == .step(index: 0, text: "Write the spec", version: 1, repeatMax: nil, userNote: nil))
+        #expect(try fixture.service.nextStep(runID: id) == .step(id: try fixture.stepID(id, 0), index: 0, text: "Write the spec", version: 1, repeatMax: nil, userNote: nil))
         let second = try fixture.service.markStep(runID: id, step: 0, status: .done, note: "spec written", output: nil, links: [])
-        #expect(second == .step(index: 1, text: "review it", version: 1, repeatMax: nil, userNote: nil))
+        #expect(try second == .step(id: fixture.stepID(id, 1), index: 1, text: "review it", version: 1, repeatMax: nil, userNote: nil))
         _ = try fixture.service.markStep(runID: id, step: 1, status: .done, note: "ok", output: nil, links: [])
         #expect(try fixture.service.markStep(runID: id, step: 2, status: .done, note: "ok", output: nil, links: []) == .finished)
         let run = try fixture.runs.run(id: id)
@@ -117,7 +121,7 @@ struct RunStepTests {
         let id = try fixture.start()
         for expectedPasses in 1...2 {
             let reply = try fixture.service.markStep(runID: id, step: 0, status: .again, note: "x", output: nil, links: [])
-            #expect(reply == .step(index: 0, text: "Write the spec", version: 1, repeatMax: 3, userNote: nil))
+            #expect(try reply == .step(id: fixture.stepID(id, 0), index: 0, text: "Write the spec", version: 1, repeatMax: 3, userNote: nil))
             let step = try fixture.runs.run(id: id).steps[0]
             #expect(step.passes == expectedPasses)
             #expect(step.status == .looping)
@@ -149,7 +153,7 @@ struct RunStepTests {
     @Test func endedRunRejectsCalls() throws {
         let fixture = try RunStepFixture()
         let id = try fixture.start()
-        try fixture.service.endRun(runID: id, outcome: .complete, note: nil)
+        try fixture.service.endRun(runID: id, outcome: .aborted, note: "stop")
         #expect(throws: RunError.runEnded) { try fixture.service.nextStep(runID: id) }
         #expect(throws: RunError.runNotFound) { try fixture.service.nextStep(runID: UUID()) }
     }
@@ -177,7 +181,7 @@ struct RunStepTests {
             }
         }
         let results = outcomes.all
-        let advanced = results.filter { if case .success(.step(1, _, _, _, _)) = $0 { true } else { false } }
+        let advanced = results.filter { if case .success(.step(_, 1, _, _, _, _)) = $0 { true } else { false } }
         let rejected = results.filter {
             if case .failure(let error) = $0, error as? RunError == .notCurrentStep(step: 0, current: 1) { true } else { false }
         }

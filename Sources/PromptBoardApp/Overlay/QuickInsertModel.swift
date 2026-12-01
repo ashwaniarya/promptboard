@@ -139,7 +139,7 @@ final class QuickInsertModel {
         runActionError = runStore.end(run.id)
     }
 
-    var editingStep: (runID: UUID, index: Int, version: Int)?
+    var editingStep: (runID: UUID, stepID: UUID, version: Int)?
     var editStepText = ""
     var editStepRepeatMax: Int?
     var newStepText = ""
@@ -148,7 +148,7 @@ final class QuickInsertModel {
 
     func beginEditStep(runID: UUID, index: Int) {
         guard let step = runStore.runs.first(where: { $0.id == runID })?.steps[safe: index] else { return }
-        editingStep = (runID, index, step.version)
+        editingStep = (runID, step.id, step.version)
         editStepText = step.text
         editStepRepeatMax = step.repeatMax
         runActionError = nil
@@ -159,7 +159,7 @@ final class QuickInsertModel {
     // A stale version means the agent changed the step meanwhile: keep the editor and surface the error.
     func saveEditedStep(text: String, repeatMax: Int?) {
         guard let editing = editingStep else { return }
-        let edit = StepEdit.update(step: editing.index, version: editing.version, text: text, repeatMax: repeatMax ?? 0)
+        let edit = StepEdit.update(step: editing.stepID, version: editing.version, text: text, repeatMax: repeatMax ?? 0)
         runActionError = runStore.editSteps(editing.runID, edits: [edit])
         if runActionError == nil { editingStep = nil }
     }
@@ -172,7 +172,10 @@ final class QuickInsertModel {
 
     func reloadEditedStep() {
         runStore.reload()
-        if let editing = editingStep { beginEditStep(runID: editing.runID, index: editing.index) }
+        if let editing = editingStep {
+            let index = runStore.runs.first { $0.id == editing.runID }?.steps.firstIndex { $0.id == editing.stepID }
+            if let index { beginEditStep(runID: editing.runID, index: index) } else { editingStep = nil }
+        }
         runActionError = nil
     }
 

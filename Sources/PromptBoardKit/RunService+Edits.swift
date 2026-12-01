@@ -2,8 +2,8 @@ import Foundation
 
 public enum StepEdit: Equatable, Sendable {
     case add(at: Int?, text: String, repeatMax: Int?)
-    case update(step: Int, version: Int, text: String?, repeatMax: Int?)
-    case remove(step: Int, version: Int)
+    case update(step: UUID, version: Int, text: String?, repeatMax: Int?)
+    case remove(step: UUID, version: Int)
 }
 
 extension RunService {
@@ -97,10 +97,12 @@ extension RunService {
         try runs.update(id: runID) { $0.saveOfferDismissed = true }
     }
 
-    private static func position(of step: Int, version: Int, in run: Run) throws -> Int {
-        guard run.steps.indices.contains(step) else { throw RunError.invalidParams("no step \(step)") }
-        guard run.steps[step].version == version else { throw RunError.stepChanged }
-        return step
+    private static func position(of step: UUID, version: Int, in run: Run) throws -> Int {
+        guard let position = run.steps.firstIndex(where: { $0.id == step }) else {
+            throw RunError.invalidParams("no step \(step.uuidString)")
+        }
+        guard run.steps[position].version == version else { throw RunError.stepChanged }
+        return position
     }
 
     private static func requireWaiting(_ run: Run, _ expected: Run.Status) throws {
