@@ -8,7 +8,33 @@ public enum RunAction: Equatable, Sendable {
     case continueRun, retry, skip, end
 }
 
+public enum LinkAction: Equatable, Sendable {
+    case openURL(URL), openFile(URL), reveal(URL), refuse
+}
+
 public enum RunPresentation {
+    private static let launchableExtensions: Set<String> = [
+        "app", "command", "tool", "sh", "terminal", "pkg", "webloc", "fileloc", "inetloc", "workflow", "scpt", "applescript",
+    ]
+
+    // Links come from the agent: anything that could run code is revealed, never opened.
+    public static func linkAction(_ link: String) -> LinkAction {
+        if link.hasPrefix("https://") || link.hasPrefix("http://") {
+            return URL(string: link).map(LinkAction.openURL) ?? .refuse
+        }
+        guard link.hasPrefix("/") else { return .refuse }
+        let url = URL(fileURLWithPath: link).resolvingSymlinksInPath()
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) || launchableExtensions.contains(url.pathExtension.lowercased()) else {
+            return .refuse
+        }
+        if isDirectory.boolValue || launchableExtensions.contains(url.pathExtension.lowercased())
+            || FileManager.default.isExecutableFile(atPath: url.path) {
+            return .reveal(url)
+        }
+        return .openFile(url)
+    }
+
     public static func actions(for run: Run) -> [RunAction] {
         switch run.status {
         case .needsYou: [.continueRun, .end]

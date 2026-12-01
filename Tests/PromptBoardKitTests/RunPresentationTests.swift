@@ -110,4 +110,39 @@ struct RunPresentationTests {
         #expect(RunPresentation.primaryAction(for: run(.running)) == nil)
         #expect(RunPresentation.primaryAction(for: run(.ended)) == nil)
     }
+
+    private func tempFile(_ name: String, executable: Bool = false) throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent(name)
+        try Data("x".utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: executable ? 0o755 : 0o644], ofItemAtPath: url.path)
+        return url
+    }
+
+    @Test func webLinksOpenAndOtherSchemesAreRefused() {
+        #expect(RunPresentation.linkAction("https://example.com/a") == .openURL(URL(string: "https://example.com/a")!))
+        #expect(RunPresentation.linkAction("http://example.com") == .openURL(URL(string: "http://example.com")!))
+        #expect(RunPresentation.linkAction("file:///tmp/x.md") == .refuse)
+        #expect(RunPresentation.linkAction("javascript:alert(1)") == .refuse)
+        #expect(RunPresentation.linkAction("relative/path.md") == .refuse)
+    }
+
+    @Test func launchableLocalFilesAreRevealedNeverOpened() throws {
+        let bundle = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)/x.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        let script = try tempFile("run", executable: true)
+        let command = try tempFile("go.command")
+        let link = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).md")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: command)
+        #expect(RunPresentation.linkAction(bundle.path) == .reveal(bundle.resolvingSymlinksInPath()))
+        #expect(RunPresentation.linkAction(script.path) == .reveal(script.resolvingSymlinksInPath()))
+        #expect(RunPresentation.linkAction(link.path) == .reveal(command.resolvingSymlinksInPath()))
+        #expect(RunPresentation.linkAction(bundle.deletingLastPathComponent().path) == .reveal(bundle.deletingLastPathComponent().resolvingSymlinksInPath()))
+    }
+
+    @Test func plainDocumentsOpen() throws {
+        let note = try tempFile("notes.md")
+        #expect(RunPresentation.linkAction(note.path) == .openFile(note.resolvingSymlinksInPath()))
+    }
 }

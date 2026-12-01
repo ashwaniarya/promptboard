@@ -40,6 +40,7 @@ enum DebugHooks {
     static let promptEditorNotification = "com.arya.PromptBoard.debug.promptEditor"
     static let runsDumpNotification = "com.arya.PromptBoard.debug.runsDump"
     static let runActionNotification = "com.arya.PromptBoard.debug.runAction"
+    static let runEditStepNotification = "com.arya.PromptBoard.debug.runEditStep"
 
     static var isEnabled: Bool {
         ProcessInfo.processInfo.environment["PROMPTBOARD_DEBUG"] == "1"
@@ -94,6 +95,7 @@ enum DebugHooks {
             (promptEditorNotification, #selector(DebugHookTarget.handlePromptEditor(_:))),
             (runsDumpNotification, #selector(DebugHookTarget.handleRunsDump(_:))),
             (runActionNotification, #selector(DebugHookTarget.handleRunAction(_:))),
+            (runEditStepNotification, #selector(DebugHookTarget.handleRunEditStep(_:))),
         ]
         for (name, selector) in hooks {
             center.addObserver(
@@ -506,6 +508,35 @@ private final class DebugHookTarget: NSObject {
             let confirming = model.confirmingEndRunID == run.id
             let status = model.runStore.runs.first { $0.id == run.id }?.status.rawValue ?? "-"
             NSLog("%@", "PromptBoardDebug runAction \(parts[0]) run=\(run.chainTitle) -> \(confirming ? "confirm " : "")status=\(status) error=\(model.runActionError ?? "nil")")
+        }
+    }
+
+    // object = "<row>|<step index, or + to add>|<text>"
+    @objc nonisolated func handleRunEditStep(_ notification: Notification) {
+        let parts = (notification.object as? String ?? "").split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        MainActor.assumeIsolated {
+            let model = quickInsertController.model
+            guard parts.count == 3, let row = Int(parts[0]), model.runStore.runs.indices.contains(row) else {
+                NSLog("%@", "PromptBoardDebug runEditStep: bad argument")
+                return
+            }
+            let run = model.runStore.runs[row]
+            model.selectedRunID = run.id
+            let stepLabel: String
+            if parts[1] == "+" {
+                model.addRunStep(text: parts[2])
+                stepLabel = "+"
+            } else if let index = Int(parts[1]) {
+                model.beginEditStep(runID: run.id, index: index)
+                model.saveEditedStep(text: parts[2], repeatMax: model.editStepRepeatMax)
+                stepLabel = "\(index)"
+            } else {
+                NSLog("%@", "PromptBoardDebug runEditStep: bad step")
+                return
+            }
+            let steps = model.runStore.runs.first { $0.id == run.id }?.steps ?? []
+            let version = Int(parts[1]).flatMap { steps.indices.contains($0) ? steps[$0].version : nil }
+            NSLog("%@", "PromptBoardDebug runEditStep step=\(stepLabel) version=\(version.map(String.init) ?? "-") steps=\(steps.count) error=\(model.runActionError ?? "nil")")
         }
     }
 

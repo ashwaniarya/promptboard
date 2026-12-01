@@ -378,10 +378,17 @@ final class QuickInsertController {
             focusField(placeholder: waiting ? RunsTabView.notePlaceholder : QuickInsertView.searchPlaceholder)
             return true
         case 36, 76:
-            model.primaryRunAction()
+            if model.editingStep != nil {
+                model.saveEditedStep(text: model.editStepText, repeatMax: model.editStepRepeatMax)
+            } else if !model.newStepText.isEmpty {
+                model.addRunStep(text: model.newStepText)
+            } else {
+                model.primaryRunAction()
+            }
             return true
         case 53:
-            if model.confirmingEndRunID != nil { model.cancelEndConfirmation() } else { hide() }
+            if model.editingStep != nil { model.cancelEditStep() }
+            else if model.confirmingEndRunID != nil { model.cancelEndConfirmation() } else { hide() }
             return true
         case _ where chordFlags == .command && character == "k":
             model.skipSelectedRun()
