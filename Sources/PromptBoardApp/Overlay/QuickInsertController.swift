@@ -16,8 +16,8 @@ final class QuickInsertController {
         NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"), TextInserter.transientType,
     ]
 
-    init(store: LibraryStore) {
-        self.model = QuickInsertModel(store: store)
+    init(store: LibraryStore, runStore: RunStore) {
+        self.model = QuickInsertModel(store: store, runStore: runStore)
         clipboardTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.pollClipboard() }
         }

@@ -1,0 +1,94 @@
+import SwiftUI
+import PromptBoardKit
+
+struct RunsTabView: View {
+    @Bindable var model: QuickInsertModel
+    private let accent = Color(red: 0.49, green: 0.51, blue: 1.0)
+
+    var body: some View {
+        let runs = model.runStore.runs
+        if runs.isEmpty {
+            Text("No runs yet")
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.vertical, 20)
+        } else {
+            VStack(spacing: 2) {
+                ForEach(runs) { run in
+                    row(run)
+                    if model.expandedRunID == run.id { detail(run) }
+                }
+            }
+            .padding(6)
+        }
+    }
+
+    private func row(_ run: Run) -> some View {
+        let selected = model.selectedRunID == run.id
+        return HStack(spacing: 10) {
+            RunIdentityMark(seat: run.seat, register: run.register, badge: run.badge)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(run.chainTitle).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                    Text(URL(fileURLWithPath: run.folder).lastPathComponent)
+                        .font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if let note = RunPresentation.lastNote(run) {
+                    Text(note).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 6)
+            RunShapeView(shape: RunPresentation.shape(for: run), color: run.seat.color, size: 14)
+        }
+        .foregroundStyle(selected ? Color.white : Color.white.opacity(0.82))
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 8).fill(selected ? accent.opacity(0.20) : .clear))
+        .contentShape(Rectangle())
+        .onTapGesture {
+            model.selectedRunID = run.id
+            model.toggleExpandedRun()
+        }
+    }
+
+    private func detail(_ run: Run) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ChainProgressBar(progress: ChainProgressView(runSteps: run.steps), accent: run.seat.color)
+            ForEach(run.steps, id: \.index) { step in
+                stepRow(step, in: run)
+            }
+            if let output = run.steps.last(where: { $0.output != nil })?.output {
+                ScrollView {
+                    Text(output).font(.system(size: 10, design: .monospaced)).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 90)
+                .padding(6)
+                .background(RoundedRectangle(cornerRadius: 6).fill(.black.opacity(0.35)))
+            }
+            let links = run.steps.flatMap(\.links)
+            if !links.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(links.enumerated()), id: \.offset) { _, link in
+                        Text(link).font(.system(size: 10, design: .monospaced)).foregroundStyle(accent).lineLimit(1)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12).padding(.bottom, 8)
+    }
+
+    private func stepRow(_ step: Run.Step, in run: Run) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            RunShapeView(shape: RunPresentation.shape(for: step), color: run.seat.color)
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(step.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? "")
+                    .font(.system(size: 12)).lineLimit(1)
+                if let note = step.note {
+                    Text(note).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}

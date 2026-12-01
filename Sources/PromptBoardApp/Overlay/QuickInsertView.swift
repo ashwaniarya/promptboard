@@ -26,7 +26,11 @@ struct QuickInsertView: View {
                 searchField
                 tabStrip
                 Rectangle().fill(.white.opacity(0.08)).frame(height: 1)
-                if model.tab == .clipboard { clipboardList } else { results }
+                switch model.tab {
+                case .prompts: results
+                case .clipboard: clipboardList
+                case .runs: RunsTabView(model: model)
+                }
             }
         }
         .frame(width: 440)
@@ -51,6 +55,7 @@ struct QuickInsertView: View {
         HStack(spacing: 4) {
             tabButton("Prompts", tab: .prompts)
             tabButton("Clipboard", tab: .clipboard)
+            if LiveRunsFlag.isEnabled { tabButton("Runs", tab: .runs) }
             Spacer()
         }
         .padding(.horizontal, 12).padding(.bottom, 8)

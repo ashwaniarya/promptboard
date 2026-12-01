@@ -38,6 +38,7 @@ enum DebugHooks {
     static let chainOpenStepsNotification = "com.arya.PromptBoard.debug.chainOpenSteps"
     static let chainEditorNotification = "com.arya.PromptBoard.debug.chainEditor"
     static let promptEditorNotification = "com.arya.PromptBoard.debug.promptEditor"
+    static let runsDumpNotification = "com.arya.PromptBoard.debug.runsDump"
 
     static var isEnabled: Bool {
         ProcessInfo.processInfo.environment["PROMPTBOARD_DEBUG"] == "1"
@@ -90,6 +91,7 @@ enum DebugHooks {
             (chainOpenStepsNotification, #selector(DebugHookTarget.handleChainOpenSteps(_:))),
             (chainEditorNotification, #selector(DebugHookTarget.handleChainEditor(_:))),
             (promptEditorNotification, #selector(DebugHookTarget.handlePromptEditor(_:))),
+            (runsDumpNotification, #selector(DebugHookTarget.handleRunsDump(_:))),
         ]
         for (name, selector) in hooks {
             center.addObserver(
@@ -472,6 +474,16 @@ private final class DebugHookTarget: NSObject {
                 }
             }
             NSLog("%@", "PromptBoardDebug chainEditor \(command) -> title=\(draft.title) steps=[\(steps.joined(separator: ", "))] selected=\(draft.selectedStep.map(String.init) ?? "-") picker=[\(picker.joined(separator: " | "))] pick=\(draft.pickerIndex) canSave=\(draft.canSave) error=\(model.chainSaveError ?? "-")")
+        }
+    }
+
+    @objc nonisolated func handleRunsDump(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            let runs = quickInsertController.model.runStore.runs
+            NSLog("%@", "PromptBoardDebug runs count=\(runs.count)")
+            for run in runs {
+                NSLog("%@", "PromptBoardDebug run=\(run.chainTitle) status=\(run.status.rawValue) shape=\(RunPresentation.shape(for: run)) seat=\(run.seat.rawValue) register=\(run.register.rawValue) badge=\(run.badge.map(String.init) ?? "nil") step=\(run.currentStep)")
+            }
         }
     }
 
