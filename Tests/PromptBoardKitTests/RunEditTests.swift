@@ -114,6 +114,15 @@ struct RunEditTests {
         #expect(step.version == 3)
     }
 
+    @Test func updateWithZeroRepeatMaxClearsRepeat() throws {
+        let fixture = try RunStepFixture()
+        let id = try fixture.start()
+        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: 0, version: 1, text: nil, repeatMax: 3)], origin: .user)
+        #expect(try fixture.runs.run(id: id).steps[0].repeatMax == 3)
+        _ = try fixture.service.editSteps(runID: id, edits: [.update(step: 0, version: 2, text: nil, repeatMax: 0)], origin: .user)
+        #expect(try fixture.runs.run(id: id).steps[0].repeatMax == nil)
+    }
+
     @Test func continueCarriesUserNote() throws {
         let fixture = try RunStepFixture()
         let id = try fixture.start()

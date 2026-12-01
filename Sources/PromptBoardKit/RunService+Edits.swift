@@ -29,7 +29,8 @@ extension RunService {
                         run.steps[position].text = text
                         run.steps[position].textEdited = true
                     }
-                    if let repeatMax = Self.clampedRepeatMax(repeatMax) { run.steps[position].repeatMax = repeatMax }
+                    if repeatMax == 0 { run.steps[position].repeatMax = nil }
+                    else if let repeatMax = Self.clampedRepeatMax(repeatMax) { run.steps[position].repeatMax = repeatMax }
                     run.steps[position].version += 1
                     run.steps[position].updatedAt = stamp
                 case .remove(let step, let version):

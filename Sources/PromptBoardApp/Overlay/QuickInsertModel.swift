@@ -159,7 +159,7 @@ final class QuickInsertModel {
     // A stale version means the agent changed the step meanwhile: keep the editor and surface the error.
     func saveEditedStep(text: String, repeatMax: Int?) {
         guard let editing = editingStep else { return }
-        let edit = StepEdit.update(step: editing.index, version: editing.version, text: text, repeatMax: repeatMax)
+        let edit = StepEdit.update(step: editing.index, version: editing.version, text: text, repeatMax: repeatMax ?? 0)
         runActionError = runStore.editSteps(editing.runID, edits: [edit])
         if runActionError == nil { editingStep = nil }
     }
