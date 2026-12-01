@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import PromptBoardKit
@@ -35,8 +36,17 @@ final class QuickInsertModel {
     private(set) var promptSaveError: String?
     // chain-state.json is not observable; bumping this redraws rows that read progress.
     private var progressRevision = 0
-    var selectedRunID: UUID?
+    var selectedRunID: UUID? {
+        didSet {
+            confirmingEndRunID = nil
+            runActionError = nil
+            continueNote = ""
+        }
+    }
     var expandedRunID: UUID?
+    var continueNote = ""
+    var confirmingEndRunID: UUID?
+    var runActionError: String?
 
     init(store: LibraryStore, runStore: RunStore) {
         self.store = store
@@ -94,6 +104,58 @@ final class QuickInsertModel {
         }
     }
 
+    var selectedRun: Run? { runStore.runs.first { $0.id == selectedRunID } }
+
+    func moveRunSelection(by offset: Int) {
+        let runs = runStore.runs
+        guard !runs.isEmpty else { return }
+        let current = runs.firstIndex { $0.id == selectedRunID }
+        selectedRunID = runs[min(max((current ?? (offset > 0 ? -1 : runs.count)) + offset, 0), runs.count - 1)].id
+    }
+
+    func primaryRunAction() {
+        if confirmingEndRunID != nil { return requestEndSelectedRun() }
+        guard let run = selectedRun else { return }
+        switch RunPresentation.primaryAction(for: run) {
+        case .continueRun: performRunAction(.continueRun)
+        case .retry: performRunAction(.retry)
+        default: toggleExpandedRun()
+        }
+    }
+
+    func skipSelectedRun() { performRunAction(.skip) }
+
+    // First call asks for confirmation, second ends the run.
+    func requestEndSelectedRun() {
+        guard let run = selectedRun, RunPresentation.actions(for: run).contains(.end) else { return }
+        guard confirmingEndRunID == run.id else {
+            confirmingEndRunID = run.id
+            return
+        }
+        confirmingEndRunID = nil
+        runActionError = runStore.end(run.id)
+    }
+
+    func cancelEndConfirmation() { confirmingEndRunID = nil }
+
+    func performRunAction(_ action: RunAction) {
+        guard let run = selectedRun else { return }
+        switch action {
+        case .continueRun:
+            runActionError = runStore.continueRun(run.id, note: continueNote.isEmpty ? nil : continueNote)
+            if runActionError == nil { continueNote = "" }
+        case .retry: runActionError = runStore.retry(run.id)
+        case .skip: runActionError = runStore.skip(run.id)
+        case .end: requestEndSelectedRun()
+        }
+    }
+
+    func openLink(_ link: String) {
+        guard RunPresentation.isOpenableLink(link) else { return }
+        let url = link.hasPrefix("/") ? URL(fileURLWithPath: link) : URL(string: link)
+        if let url { NSWorkspace.shared.open(url) }
+    }
+
     func toggleExpandedRun() {
         guard let selectedRunID else { return }
         expandedRunID = expandedRunID == selectedRunID ? nil : selectedRunID
@@ -122,6 +184,7 @@ final class QuickInsertModel {
     }
 
     func moveDown() {
+        if tab == .runs { return moveRunSelection(by: 1) }
         if stepList != nil {
             stepList?.moveDown()
             return
@@ -132,6 +195,7 @@ final class QuickInsertModel {
     }
 
     func moveUp() {
+        if tab == .runs { return moveRunSelection(by: -1) }
         if stepList != nil {
             stepList?.moveUp()
             return

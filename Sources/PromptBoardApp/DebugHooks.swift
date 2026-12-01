@@ -39,6 +39,7 @@ enum DebugHooks {
     static let chainEditorNotification = "com.arya.PromptBoard.debug.chainEditor"
     static let promptEditorNotification = "com.arya.PromptBoard.debug.promptEditor"
     static let runsDumpNotification = "com.arya.PromptBoard.debug.runsDump"
+    static let runActionNotification = "com.arya.PromptBoard.debug.runAction"
 
     static var isEnabled: Bool {
         ProcessInfo.processInfo.environment["PROMPTBOARD_DEBUG"] == "1"
@@ -92,6 +93,7 @@ enum DebugHooks {
             (chainEditorNotification, #selector(DebugHookTarget.handleChainEditor(_:))),
             (promptEditorNotification, #selector(DebugHookTarget.handlePromptEditor(_:))),
             (runsDumpNotification, #selector(DebugHookTarget.handleRunsDump(_:))),
+            (runActionNotification, #selector(DebugHookTarget.handleRunAction(_:))),
         ]
         for (name, selector) in hooks {
             center.addObserver(
@@ -484,6 +486,26 @@ private final class DebugHookTarget: NSObject {
             for run in runs {
                 NSLog("%@", "PromptBoardDebug run=\(run.chainTitle) status=\(run.status.rawValue) shape=\(RunPresentation.shape(for: run)) seat=\(run.seat.rawValue) register=\(run.register.rawValue) badge=\(run.badge.map(String.init) ?? "nil") step=\(run.currentStep)")
             }
+        }
+    }
+
+    // object = "<continue|retry|skip|end>|<row index>|<note>"
+    @objc nonisolated func handleRunAction(_ notification: Notification) {
+        let parts = (notification.object as? String ?? "").split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        MainActor.assumeIsolated {
+            let model = quickInsertController.model
+            let actions: [String: RunAction] = ["continue": .continueRun, "retry": .retry, "skip": .skip, "end": .end]
+            guard parts.count == 3, let action = actions[parts[0]], let row = Int(parts[1]), model.runStore.runs.indices.contains(row) else {
+                NSLog("%@", "PromptBoardDebug runAction: bad argument")
+                return
+            }
+            let run = model.runStore.runs[row]
+            model.selectedRunID = run.id
+            model.continueNote = parts[2]
+            model.performRunAction(action)
+            let confirming = model.confirmingEndRunID == run.id
+            let status = model.runStore.runs.first { $0.id == run.id }?.status.rawValue ?? "-"
+            NSLog("%@", "PromptBoardDebug runAction \(parts[0]) run=\(run.chainTitle) -> \(confirming ? "confirm " : "")status=\(status) error=\(model.runActionError ?? "nil")")
         }
     }
 

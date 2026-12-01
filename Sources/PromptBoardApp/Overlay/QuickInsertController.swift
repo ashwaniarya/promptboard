@@ -335,6 +335,9 @@ final class QuickInsertController {
                     default: return false
                     }
                 }
+                if self.model.tab == .runs, let runsHandled = self.handleRunsKey(keyCode: keyCode, chordFlags: chordFlags, character: character) {
+                    return runsHandled
+                }
                 let inPromptList = self.model.tab == .prompts && self.model.stepList == nil
                 switch keyCode {
                 case _ where inPromptList && chordFlags == .command && character == "e":
@@ -363,6 +366,31 @@ final class QuickInsertController {
                 }
             }
             return handled ? nil : event
+        }
+    }
+
+    // nil = not a runs-tab key, fall through to the shared keys (↑↓, ⇥).
+    private func handleRunsKey(keyCode: UInt16, chordFlags: NSEvent.ModifierFlags, character: String?) -> Bool? {
+        switch keyCode {
+        case 125, 126:
+            keyCode == 125 ? model.moveDown() : model.moveUp()
+            let waiting = model.selectedRun?.status == .needsYou
+            focusField(placeholder: waiting ? RunsTabView.notePlaceholder : QuickInsertView.searchPlaceholder)
+            return true
+        case 36, 76:
+            model.primaryRunAction()
+            return true
+        case 53:
+            if model.confirmingEndRunID != nil { model.cancelEndConfirmation() } else { hide() }
+            return true
+        case _ where chordFlags == .command && character == "k":
+            model.skipSelectedRun()
+            return true
+        case _ where chordFlags == .command && character == ".":
+            model.requestEndSelectedRun()
+            return true
+        default:
+            return nil
         }
     }
 

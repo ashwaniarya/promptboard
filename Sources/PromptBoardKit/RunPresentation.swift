@@ -4,7 +4,28 @@ public enum RunShape: Equatable, Sendable {
     case hexagon, pulsingCircle, repeatPips(filled: Int, total: Int), amberDiamond, redSquare, hatchedRing, hollowRing
 }
 
+public enum RunAction: Equatable, Sendable {
+    case continueRun, retry, skip, end
+}
+
 public enum RunPresentation {
+    public static func actions(for run: Run) -> [RunAction] {
+        switch run.status {
+        case .needsYou: [.continueRun, .end]
+        case .failed: [.retry, .skip, .end]
+        case .running, .stale: [.end]
+        case .ended: []
+        }
+    }
+
+    public static func primaryAction(for run: Run) -> RunAction? {
+        switch run.status {
+        case .needsYou: .continueRun
+        case .failed: .retry
+        default: nil
+        }
+    }
+
     public static func shape(for step: Run.Step) -> RunShape {
         switch step.status {
         case .done, .skipped: .hexagon
