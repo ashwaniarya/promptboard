@@ -67,6 +67,23 @@ struct RunStepTests {
         }
     }
 
+    @Test func inputLimitsRejected() throws {
+        let fixture = try RunStepFixture()
+        let id = try fixture.start()
+        let tooManyLinks = Array(repeating: "https://a.example", count: 21)
+        let longLink = [String(repeating: "x", count: 2049)]
+        for (step, links) in [(0, tooManyLinks), (0, longLink), (9, [])] as [(Int, [String])] {
+            #expect(throws: (any Error).self) {
+                do {
+                    _ = try fixture.service.markStep(runID: id, step: step, status: .done, note: "n", output: nil, links: links)
+                } catch let error as RunError {
+                    #expect(error.isInvalidParams)
+                    throw error
+                }
+            }
+        }
+    }
+
     @Test func outputAndLinksStored() throws {
         let fixture = try RunStepFixture()
         let id = try fixture.start()

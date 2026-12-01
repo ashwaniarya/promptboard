@@ -20,6 +20,24 @@ struct RunEditTests {
         #expect(steps[3].index == 3)
     }
 
+    @Test func editLimitsEnforced() throws {
+        let fixture = try RunStepFixture()
+        let id = try fixture.start()
+        for edit in [StepEdit.update(step: 99, version: 1, text: "x", repeatMax: nil), .remove(step: -1, version: 1)] {
+            #expect(throws: (any Error).self) {
+                do { _ = try fixture.service.editSteps(runID: id, edits: [edit], origin: .agent) }
+                catch let error as RunError { #expect(error.isInvalidParams); throw error }
+            }
+        }
+        let steps = try fixture.service.editSteps(
+            runID: id,
+            edits: [.add(at: nil, text: "a", repeatMax: 1), .add(at: nil, text: "b", repeatMax: 500)],
+            origin: .agent
+        )
+        #expect(steps[3].repeatMax == nil)
+        #expect(steps[4].repeatMax == 99)
+    }
+
     @Test func addAtOrBeforeCurrentRejected() throws {
         let fixture = try RunStepFixture()
         let id = try fixture.start()

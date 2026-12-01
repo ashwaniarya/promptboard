@@ -28,10 +28,14 @@ extension RunService {
     public func markStep(
         runID: UUID, step: Int, status: MarkStatus, note: String?, output: String?, links: [String]
     ) throws -> StepReply {
+        guard links.count <= 20, links.allSatisfy({ $0.count <= 2048 }) else {
+            throw RunError.invalidParams("links allows at most 20 entries of 2048 characters")
+        }
         let stamp = now()
         var reply = StepReply.finished
         try runs.update(id: runID) { run in
             guard run.isLive else { throw RunError.runEnded }
+            guard run.steps.indices.contains(step) else { throw RunError.invalidParams("step out of range") }
             run.lastAgentCallAt = stamp
             if run.status == .needsYou || run.status == .failed {
                 reply = .waiting(reason: nil)

@@ -105,6 +105,14 @@ struct RunStartTests {
         #expect(throws: RunError.folderDoesNotExist) { try fixture.service.startRun(chain: "ship", folder: missing) }
     }
 
+    @Test func relativeFolderRejected() throws {
+        let fixture = try Fixture()
+        _ = try fixture.addShip()
+        #expect(throws: RunError.invalidParams("folder must be an absolute path")) {
+            try fixture.service.startRun(chain: "ship", folder: "relative/dir")
+        }
+    }
+
     @Test func registerAssignedOnceAtStart() throws {
         let fixture = try Fixture()
         _ = try fixture.addShip()
