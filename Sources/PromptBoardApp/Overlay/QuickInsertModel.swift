@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import Foundation
 import Observation
 import PromptBoardKit
@@ -258,6 +259,12 @@ final class QuickInsertModel {
     func openLink(_ link: String) {
         switch RunPresentation.linkAction(link) {
         case .openURL(let url), .openFile(let url): NSWorkspace.shared.open(url)
+        case .openInTextEditor(let url):
+            guard let editor = NSWorkspace.shared.urlForApplication(toOpen: UTType.plainText) else {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+                return
+            }
+            NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
         case .reveal(let url): NSWorkspace.shared.activateFileViewerSelecting([url])
         case .refuse: break
         }
