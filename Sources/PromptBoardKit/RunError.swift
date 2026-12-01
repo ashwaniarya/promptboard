@@ -13,7 +13,7 @@ public struct ChainCandidate: Codable, Equatable, Sendable {
 public enum RunError: Error, Equatable, Sendable {
     case invalidParams(String)
     case chainNotFound, ambiguousChain(name: String, candidates: [ChainCandidate]), emptyChain, folderDoesNotExist
-    case runNotFound, corruptRun, runEnded, notCurrentStep(step: Int, current: Int), againWithoutRepeat
+    case runNotFound, corruptRun, runEnded, stepsPending, notCurrentStep(step: Int, current: Int), againWithoutRepeat
     case stepChanged, lockedStepRemoval, addBeforeCurrent, notWaiting
 
     public var message: String {
@@ -27,6 +27,7 @@ public enum RunError: Error, Equatable, Sendable {
         case .runNotFound: "run not found"
         case .corruptRun: "run file is corrupt"
         case .runEnded: "run has ended"
+        case .stepsPending: "steps are still pending: mark them or end the run as aborted"
         case .notCurrentStep(let step, let current): "step \(step) is not the current step (\(current))"
         case .againWithoutRepeat: "step has no repeat max"
         case .stepChanged: "step changed, reload"

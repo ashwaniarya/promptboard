@@ -153,7 +153,7 @@ struct RunStepTests {
     @Test func endedRunRejectsCalls() throws {
         let fixture = try RunStepFixture()
         let id = try fixture.start()
-        try fixture.service.endRun(runID: id, outcome: .complete, note: nil)
+        try fixture.service.endRun(runID: id, outcome: .aborted, note: "stop")
         #expect(throws: RunError.runEnded) { try fixture.service.nextStep(runID: id) }
         #expect(throws: RunError.runNotFound) { try fixture.service.nextStep(runID: UUID()) }
     }

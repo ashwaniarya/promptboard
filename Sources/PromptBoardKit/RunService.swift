@@ -76,6 +76,7 @@ public struct RunService: Sendable {
         let endedAt = now()
         try runs.update(id: runID) { run in
             guard run.isLive else { throw RunError.runEnded }
+            if outcome == .complete, run.steps.contains(where: { $0.status == .pending }) { throw RunError.stepsPending }
             run.status = .ended
             run.outcome = outcome
             run.endedAt = endedAt
