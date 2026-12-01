@@ -337,25 +337,9 @@ public struct LibraryRepository: Sendable {
         }
     }
 
-    // Locks a sidecar file (stable inode) because atomic writes replace item files.
     func withExclusiveLock<T>(_ body: () throws -> T) throws -> T {
         try ensureDirectory(libraryURL)
-        let lockDescriptor = open(lockFileURL.path, O_CREAT | O_WRONLY | O_CLOEXEC, 0o644)
-        guard lockDescriptor >= 0 else {
-            throw LibraryRepositoryError.ioFailure(
-                underlying: NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
-            )
-        }
-        defer { close(lockDescriptor) }
-
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while flock(lockDescriptor, LOCK_EX | LOCK_NB) != 0 {
-            guard errno == EWOULDBLOCK, ContinuousClock.now < deadline else {
-                throw LibraryRepositoryError.lockTimeout(path: lockFileURL.path)
-            }
-            usleep(20_000)
-        }
-        return try body()
+        return try withExclusiveFileLock(at: lockFileURL, body)
     }
 }
 
