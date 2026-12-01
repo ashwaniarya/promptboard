@@ -95,4 +95,19 @@ struct RunPresentationTests {
         #expect(view.segments == [.done, .done, .current, .upcoming])
         #expect(view.currentIndex == 2)
     }
+
+    @Test func actionsFollowRunStatus() {
+        #expect(RunPresentation.actions(for: run(.needsYou)) == [.continueRun, .end])
+        #expect(RunPresentation.actions(for: run(.failed)) == [.retry, .skip, .end])
+        #expect(RunPresentation.actions(for: run(.running)) == [.end])
+        #expect(RunPresentation.actions(for: run(.stale)) == [.end])
+        #expect(RunPresentation.actions(for: run(.ended)) == [])
+    }
+
+    @Test func primaryActionOnlyWhenTheRunWaitsForTheUser() {
+        #expect(RunPresentation.primaryAction(for: run(.needsYou)) == .continueRun)
+        #expect(RunPresentation.primaryAction(for: run(.failed)) == .retry)
+        #expect(RunPresentation.primaryAction(for: run(.running)) == nil)
+        #expect(RunPresentation.primaryAction(for: run(.ended)) == nil)
+    }
 }

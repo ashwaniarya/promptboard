@@ -3,6 +3,7 @@ import PromptBoardKit
 
 struct RunsTabView: View {
     @Bindable var model: QuickInsertModel
+    static let notePlaceholder = "note (optional)"
     private let accent = Color(red: 0.49, green: 0.51, blue: 1.0)
 
     var body: some View {
@@ -16,6 +17,7 @@ struct RunsTabView: View {
             VStack(spacing: 2) {
                 ForEach(runs) { run in
                     row(run)
+                    if model.selectedRunID == run.id { actions(run) }
                     if model.expandedRunID == run.id { detail(run) }
                 }
             }
@@ -50,6 +52,55 @@ struct RunsTabView: View {
         }
     }
 
+    private static let symbols: [RunAction: (symbol: String, help: String)] = [
+        .continueRun: ("play.fill", "Continue (⏎)"),
+        .retry: ("arrow.clockwise", "Retry (⏎)"),
+        .skip: ("forward.end.fill", "Skip (⌘K)"),
+        .end: ("stop.fill", "End run (⌘.)"),
+    ]
+
+    @ViewBuilder
+    private func actions(_ run: Run) -> some View {
+        let available = RunPresentation.actions(for: run)
+        if !available.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    if available.contains(.continueRun) {
+                        TextField(Self.notePlaceholder, text: $model.continueNote)
+                            .textFieldStyle(.plain).font(.system(size: 12))
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(.white.opacity(0.07)))
+                    }
+                    Spacer(minLength: 0)
+                    ForEach(available, id: \.self) { action in
+                        if let entry = Self.symbols[action] {
+                            iconButton(entry.symbol, help: entry.help) { model.performRunAction(action) }
+                        }
+                    }
+                }
+                if model.confirmingEndRunID == run.id {
+                    Text("End this run? ⏎ confirms · esc cancels")
+                        .font(.system(size: 10)).foregroundStyle(RunColors.failed)
+                }
+                if let error = model.runActionError {
+                    Text(error).font(.system(size: 10)).foregroundStyle(RunColors.failed)
+                }
+            }
+            .padding(.horizontal, 12).padding(.bottom, 4)
+        }
+    }
+
+    private func iconButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 11, weight: .medium))
+                .frame(width: 22, height: 22).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(accent)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
     private func detail(_ run: Run) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             ChainProgressBar(progress: ChainProgressView(runSteps: run.steps), accent: run.seat.color)
@@ -69,7 +120,12 @@ struct RunsTabView: View {
             if !links.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(links.enumerated()), id: \.offset) { _, link in
-                        Text(link).font(.system(size: 10, design: .monospaced)).foregroundStyle(accent).lineLimit(1)
+                        HStack(spacing: 6) {
+                            Text(link).font(.system(size: 10, design: .monospaced)).foregroundStyle(accent).lineLimit(1)
+                            if RunPresentation.isOpenableLink(link) {
+                                iconButton("arrow.up.right.square", help: "Open link") { model.openLink(link) }
+                            }
+                        }
                     }
                 }
             }
