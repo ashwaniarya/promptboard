@@ -158,7 +158,7 @@ struct QuickInsertView: View {
                     }
                 }
                 if let progress, !progress.isEmpty {
-                    progressBar(progress).padding(.vertical, 3)
+                    ChainProgressBar(progress: progress, accent: accent).padding(.vertical, 3)
                     if selected {
                         Text(progress.isDone ? "All \(progress.stepCount) done · ⏎ restarts" : "Next: \(progress.nextPreview ?? "")")
                             .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
@@ -397,35 +397,6 @@ struct QuickInsertView: View {
         .onTapGesture {
             model.movePicker(by: index - (model.chainDraft?.pickerIndex ?? 0))
             model.addPickedStep()
-        }
-    }
-
-    private func progressBar(_ progress: ChainProgressView) -> some View {
-        let doneColor = Color.green.opacity(0.85)
-        let upcomingColor = Color.white.opacity(0.13)
-        return Group {
-            if progress.usesContinuousBar {
-                GeometryReader { geometry in
-                    ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 1.5).fill(upcomingColor)
-                        RoundedRectangle(cornerRadius: 1.5).fill(doneColor)
-                            .frame(width: geometry.size.width * CGFloat(progress.completedCount) / CGFloat(progress.stepCount))
-                    }
-                }
-                .frame(height: 3)
-            } else {
-                HStack(spacing: 2) {
-                    ForEach(Array(progress.segments.enumerated()), id: \.offset) { _, segment in
-                        switch segment {
-                        case .done: RoundedRectangle(cornerRadius: 1.5).fill(doneColor).frame(height: 3)
-                        case .current: RoundedRectangle(cornerRadius: 1.5).fill(accent).frame(height: 3)
-                        case .upcoming: RoundedRectangle(cornerRadius: 1.5).fill(upcomingColor).frame(height: 3)
-                        case .missing: Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1)
-                        }
-                    }
-                }
-                .frame(height: 3)
-            }
         }
     }
 
