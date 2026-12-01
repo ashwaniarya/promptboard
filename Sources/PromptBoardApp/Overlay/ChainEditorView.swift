@@ -7,6 +7,7 @@ struct ChainEditorView: View {
 
     @State private var title: String
     @State private var steps: [Chain.Step]
+    @State private var repeatMax: [Int: Int]
 
     private let accent = Color(red: 0.49, green: 0.51, blue: 1.0)
 
@@ -17,9 +18,11 @@ struct ChainEditorView: View {
         case .create:
             _title = State(initialValue: "")
             _steps = State(initialValue: [])
+            _repeatMax = State(initialValue: [:])
         case .edit(let chain):
             _title = State(initialValue: chain.title)
             _steps = State(initialValue: chain.steps)
+            _repeatMax = State(initialValue: chain.repeatMax)
         }
     }
 
@@ -74,7 +77,7 @@ struct ChainEditorView: View {
                     .disabled(index == 0)
                 Button { moveStep(index, by: 1) } label: { Image(systemName: "chevron.down") }
                     .disabled(index == steps.count - 1)
-                Button { steps.remove(at: index) } label: { Image(systemName: "xmark") }
+                Button { steps.remove(at: index); repeatMax = RepeatMap.removing(repeatMax, at: index) } label: { Image(systemName: "xmark") }
                     .help("Remove step")
             }
             .buttonStyle(.plain)
@@ -120,7 +123,7 @@ struct ChainEditorView: View {
                 Text(chainSaveError).font(.caption).foregroundStyle(.red.opacity(0.9))
             }
             Button("Cancel") { appState.chainEditorMode = nil }.buttonStyle(.plain)
-            Button(isCreate ? "Create" : "Save") { appState.saveChain(title: title, steps: steps) }
+            Button(isCreate ? "Create" : "Save") { appState.saveChain(title: title, steps: steps, repeatMax: repeatMax) }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(isSaveDisabled)
@@ -142,5 +145,6 @@ struct ChainEditorView: View {
         let target = index + offset
         guard steps.indices.contains(target) else { return }
         steps.swapAt(index, target)
+        repeatMax = RepeatMap.swapping(repeatMax, index, target)
     }
 }
