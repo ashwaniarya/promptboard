@@ -56,6 +56,18 @@ extension LibraryRepository {
         }
     }
 
+    public func chains(matching name: String) throws -> [Chain] {
+        Self.chains(matching: name, in: try load().items)
+    }
+
+    static func chains(matching name: String, in items: [LibraryEntry]) -> [Chain] {
+        let chains = items.compactMap { entry -> Chain? in
+            if case .chain(let chain) = entry { chain } else { nil }
+        }
+        let exact = chains.filter { $0.title.caseInsensitiveCompare(name) == .orderedSame }
+        return exact.isEmpty ? chains.filter { $0.title.localizedCaseInsensitiveContains(name) } : exact
+    }
+
     func findChainFile(id: UUID) throws -> (url: URL, chain: Chain)? {
         for url in promptFileURLs() {
             if let chain = readChain(at: url), chain.id == id {
