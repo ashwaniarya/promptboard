@@ -145,4 +145,15 @@ struct RunPresentationTests {
         let note = try tempFile("notes.md")
         #expect(RunPresentation.linkAction(note.path) == .openFile(note.resolvingSymlinksInPath()))
     }
+
+    @Test func onlyPassiveTextPdfAndImageTypesOpen() throws {
+        for name in ["a.md", "a.txt", "a.json", "a.pdf", "a.png"] {
+            let url = try tempFile(name)
+            #expect(RunPresentation.linkAction(url.path) == .openFile(url.resolvingSymlinksInPath()), "\(name)")
+        }
+        for name in ["a.jar", "a.dmg", "a.html", "a.py", "a.zip", "a.webarchive", "noextension"] {
+            let url = try tempFile(name)
+            #expect(RunPresentation.linkAction(url.path) == .reveal(url.resolvingSymlinksInPath()), "\(name)")
+        }
+    }
 }

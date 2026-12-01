@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 public enum RunShape: Equatable, Sendable {
     case hexagon, pulsingCircle, repeatPips(filled: Int, total: Int), amberDiamond, redSquare, hatchedRing, hollowRing
@@ -13,11 +14,7 @@ public enum LinkAction: Equatable, Sendable {
 }
 
 public enum RunPresentation {
-    private static let launchableExtensions: Set<String> = [
-        "app", "command", "tool", "sh", "terminal", "pkg", "webloc", "fileloc", "inetloc", "workflow", "scpt", "applescript",
-    ]
-
-    // Links come from the agent: anything that could run code is revealed, never opened.
+    // Links come from the agent: only passive text, pdf and image files open; anything else is revealed.
     public static func linkAction(_ link: String) -> LinkAction {
         if link.hasPrefix("https://") || link.hasPrefix("http://") {
             return URL(string: link).map(LinkAction.openURL) ?? .refuse
@@ -25,11 +22,8 @@ public enum RunPresentation {
         guard link.hasPrefix("/") else { return .refuse }
         let url = URL(fileURLWithPath: link).resolvingSymlinksInPath()
         var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) || launchableExtensions.contains(url.pathExtension.lowercased()) else {
-            return .refuse
-        }
-        if isDirectory.boolValue || launchableExtensions.contains(url.pathExtension.lowercased())
-            || FileManager.default.isExecutableFile(atPath: url.path) {
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { return .refuse }
+        if isDirectory.boolValue || FileManager.default.isExecutableFile(atPath: url.path) || !isPassive(url) {
             return .reveal(url)
         }
         return .openFile(url)
@@ -50,6 +44,13 @@ public enum RunPresentation {
         case .failed: .retry
         default: nil
         }
+    }
+
+    private static func isPassive(_ url: URL) -> Bool {
+        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        let passive = type.conforms(to: .text) || type.conforms(to: .pdf) || type.conforms(to: .image)
+        let active = [UTType.script, .executable, .html, .shellScript, .package].contains { type.conforms(to: $0) }
+        return passive && !active
     }
 
     public static func shape(for step: Run.Step) -> RunShape {
