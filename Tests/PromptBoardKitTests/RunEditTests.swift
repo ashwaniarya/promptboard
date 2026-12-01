@@ -90,6 +90,15 @@ struct RunEditTests {
         #expect(step.version == 1)
     }
 
+    @Test func editBeforeFirstNextStepGivesReread() throws {
+        let fixture = try RunStepFixture()
+        let id = try fixture.start()
+        _ = try fixture.service.editSteps(
+            runID: id, edits: [.update(step: 0, version: 1, text: "Write the short spec", repeatMax: nil)], origin: .user
+        )
+        #expect(try mark(fixture, id, step: 0, .done, note: "a") == .reread)
+    }
+
     @Test func editRunningStepGivesRereadOnce() throws {
         let fixture = try RunStepFixture()
         let id = try fixture.start()
