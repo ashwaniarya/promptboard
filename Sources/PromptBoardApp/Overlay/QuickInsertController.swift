@@ -270,29 +270,40 @@ final class QuickInsertController {
         return panel
     }
 
-    // Places the popup just below the caret; falls back to the mouse when the caret
-    // is unavailable. `topLeft` is the desired top-left corner in Cocoa coordinates.
+    private var placementAnchor = CGRect.zero
+    private var placementObserver: Any?
+
+    // Places the popup below the caret (above when it does not fit); falls back to the mouse.
     private func position(_ panel: OverlayPanel) {
         panel.layoutIfNeeded()
-        let size = panel.frame.size
-        let gap: CGFloat = 6
-
-        let topLeft: NSPoint
-        if let caret = CaretLocator.caretRect() {
-            topLeft = NSPoint(x: caret.minX, y: caret.minY - gap)
-        } else {
-            topLeft = NSEvent.mouseLocation
+        let mouseLocation = NSEvent.mouseLocation
+        placementAnchor = CaretLocator.caretRect() ?? CGRect(origin: mouseLocation, size: .zero)
+        place(panel)
+        // The hosting view grows the panel after show, from the top edge, so re-place when that pushes it off screen.
+        guard placementObserver == nil else { return }
+        placementObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResizeNotification, object: panel, queue: .main
+        ) { [weak self, weak panel] _ in
+            MainActor.assumeIsolated {
+                guard let self, let panel, let visible = self.placementScreen()?.visibleFrame,
+                      !visible.contains(panel.frame) else { return }
+                self.place(panel)
+            }
         }
+    }
 
-        var origin = NSPoint(x: topLeft.x, y: topLeft.y - size.height)
-        let screen = NSScreen.screens.first { NSMouseInRect(topLeft, $0.frame, false) }
+    private func place(_ panel: OverlayPanel) {
+        guard let visibleFrame = placementScreen()?.visibleFrame else { return }
+        let origin = OverlayPlacement.origin(
+            anchor: placementAnchor, panelSize: panel.frame.size, visibleFrame: visibleFrame, gap: 6
+        )
+        panel.setFrameOrigin(origin)
+    }
+
+    private func placementScreen() -> NSScreen? {
+        NSScreen.screens.first { NSMouseInRect(placementAnchor.origin, $0.frame, false) }
             ?? NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }
             ?? NSScreen.main
-        if let visible = screen?.visibleFrame {
-            origin.x = min(max(origin.x, visible.minX), max(visible.minX, visible.maxX - size.width))
-            origin.y = min(max(origin.y, visible.minY), max(visible.minY, visible.maxY - size.height))
-        }
-        panel.setFrameOrigin(origin)
     }
 
     // @FocusState is ignored in a non-activating panel; move focus via AppKit.
